@@ -1,4 +1,6 @@
 import os
+import html
+import uuid
 import logging
 from datetime import datetime, timedelta
 
@@ -20,7 +22,7 @@ from app.schemas import (
     AssignAdminRequest,
     BulkAssignAdminRequest,
 )
-from app.models import UserRole, User as UserModel, PersonalDocument, BusinessDocument
+from app.models import UserRole, User as UserModel, PersonalDocument, BusinessDocument, RevokedToken, UserTokenRevocation
 
 logger = logging.getLogger(__name__)
 
@@ -39,25 +41,61 @@ if not SECRET_KEY:
         "SECRET_KEY environment variable is not set. "
         "Generate one with: openssl rand -hex 32"
     )
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
+ALGORITHM = os.getenv("JWT_ALGORITHM") or os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 # =========================
 # JWT helpers
 # =========================
+def _now_naive_utc() -> datetime:
+    return datetime.utcnow().replace(tzinfo=None)
+
+
+def _is_token_revoked(db: Session, payload: dict, user_id: int | None = None) -> bool:
+    jti = payload.get("jti")
+    if jti:
+        revoked = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
+        if revoked:
+            return True
+
+    if user_id is not None:
+        rev_state = db.query(UserTokenRevocation).filter(UserTokenRevocation.user_id == user_id).first()
+        if rev_state and rev_state.tokens_valid_after:
+            cutoff = rev_state.tokens_valid_after.replace(tzinfo=None)
+            iat = payload.get("iat")
+            if iat is None:
+                return True
+            issued_at = datetime.utcfromtimestamp(float(iat))
+            if issued_at < cutoff:
+                return True
+    return False
+
+
+def revoke_token_jti(db: Session, jti: str | None, exp_timestamp: float | int | None = None) -> None:
+    if not jti:
+        return
+    if db.query(RevokedToken).filter(RevokedToken.jti == jti).first():
+        return
+    expires_at = datetime.utcfromtimestamp(float(exp_timestamp)) if exp_timestamp else None
+    db.add(RevokedToken(jti=jti, expires_at=expires_at))
+
+
 def create_access_token(
     subject: str,
     role: str = "user",
     expires_minutes: int | None = None,
 ) -> str:
-    expire = datetime.utcnow() + timedelta(
+    now = _now_naive_utc()
+    expire = now + timedelta(
         minutes=expires_minutes or ACCESS_TOKEN_EXPIRE_MINUTES
     )
     payload = {
         "sub": subject,
         "role": role.lower(),
         "type": "access",
+        "jti": uuid.uuid4().hex,
+        "iat": now,
         "exp": expire,
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
@@ -66,10 +104,13 @@ def create_access_token(
 RESET_TOKEN_EXPIRE_MINUTES = 15
 
 def create_password_reset_token(email: str) -> str:
-    expire = datetime.utcnow() + timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES)
+    now = _now_naive_utc()
+    expire = now + timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES)
     payload = {
         "sub": email,
         "type": "password_reset",
+        "jti": uuid.uuid4().hex,
+        "iat": now,
         "exp": expire,
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
@@ -78,10 +119,13 @@ def create_password_reset_token(email: str) -> str:
 VERIFY_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 
 def create_email_verification_token(email: str) -> str:
-    expire = datetime.utcnow() + timedelta(minutes=VERIFY_TOKEN_EXPIRE_MINUTES)
+    now = _now_naive_utc()
+    expire = now + timedelta(minutes=VERIFY_TOKEN_EXPIRE_MINUTES)
     payload = {
         "sub": email,
         "type": "email_verification",
+        "jti": uuid.uuid4().hex,
+        "iat": now,
         "exp": expire,
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
@@ -110,7 +154,7 @@ async def forgot_password(
     reset_link = f"{frontend_url}/reset-password?token={reset_token}"
 
     reset_body = (
-        f"Hi {user.name},<br><br>"
+        f"Hi {html.escape(user.name or 'there')},<br><br>"
         f"Click the button below to reset your password:<br><br>"
         f'<a href="{reset_link}" '
         f'style="padding:12px 18px;background:#FF7F11;color:#fff;'
@@ -152,8 +196,21 @@ def reset_password(
         logger.warning(f"Password reset attempt for non-existent user: {email}")
         raise HTTPException(status_code=404, detail="User not found")
 
+    if _is_token_revoked(db, decoded, user.id):
+        raise HTTPException(status_code=400, detail="This reset link has already been used or invalidated")
+
     hashed_password = crud.hash_password(payload.new_password)
     crud.update_user_password(db, user, hashed_password)
+
+    # Mark reset token single-use and invalidate older active tokens for this user
+    revoke_token_jti(db, decoded.get("jti"), decoded.get("exp"))
+    rev_state = db.query(UserTokenRevocation).filter(UserTokenRevocation.user_id == user.id).first()
+    now = _now_naive_utc()
+    if rev_state:
+        rev_state.tokens_valid_after = now
+    else:
+        db.add(UserTokenRevocation(user_id=user.id, tokens_valid_after=now))
+    db.commit()
 
     logger.info(f"Password reset successful for user: {email}")
 
@@ -193,6 +250,9 @@ def get_current_user(
 
     user = crud.get_user_by_email(db, email)
     if not user:
+        raise credentials_exception
+
+    if _is_token_revoked(db, payload, user.id):
         raise credentials_exception
 
     # CRITICAL: Always use role from database, never trust JWT role
@@ -292,7 +352,7 @@ async def signup(request: Request, payload: SignupRequest, background: Backgroun
         frontend_url = os.getenv("FRONTEND_URL", "https://aicpa.duckdns.org")
         verify_link = f"{frontend_url}/verify-email?token={verify_token}"
         verify_body = (
-            f"Hi {user.name},<br><br>"
+            f"Hi {html.escape(user.name or 'there')},<br><br>"
             f"Welcome! Please verify your email address to activate your account.<br><br>"
             f'<a href="{verify_link}" '
             f'style="padding:12px 24px;background:#FF7F11;color:#fff;'
@@ -402,7 +462,7 @@ async def resend_verification(
     verify_link = f"{frontend_url}/verify-email?token={verify_token}"
 
     resend_body = (
-        f"Hi {user.name},<br><br>"
+        f"Hi {html.escape(user.name or 'there')},<br><br>"
         f"Here is your new verification link:<br><br>"
         f'<a href="{verify_link}" '
         f'style="padding:12px 24px;background:#FF7F11;color:#fff;'
@@ -418,6 +478,29 @@ async def resend_verification(
         body=resend_body,
     )
     return {"message": "If the email exists and is unverified, a new link has been sent"}
+
+
+@router.post("/logout")
+def logout_user(
+    request: Request,
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Revoke the current access token server-side so it cannot be reused."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        revoke_token_jti(db, payload.get("jti"), payload.get("exp"))
+        db.commit()
+    except JWTError:
+        pass
+    crud.log_action(
+        db,
+        "logout",
+        user_id=current_user.id,
+        ip_address=request.client.host if request.client else None,
+    )
+    return {"message": "Logged out"}
 
 
 @router.get("/me")
@@ -610,10 +693,32 @@ def get_audit_logs(
     current_user=Depends(get_current_user),
     _=Depends(require_admin),
 ):
+    from sqlalchemy import or_
     from app.models import AuditLog
+
     query = db.query(AuditLog).order_by(AuditLog.created_at.desc())
-    if user_id:
-        query = query.filter(AuditLog.user_id == user_id)
+    if user_id is not None:
+        target_user = crud.get_user_by_id(db, user_id)
+        assert_admin_can_access(current_user, target_user)
+        query = query.filter(
+            or_(AuditLog.user_id == user_id, AuditLog.target == f"user:{user_id}")
+        )
+    elif current_user.role == UserRole.admin:
+        assigned_ids = [
+            u.id for u in db.query(UserModel.id).filter(
+                UserModel.role == UserRole.user,
+                UserModel.assigned_admin_id == current_user.id,
+            ).all()
+        ]
+        allowed_actor_ids = [current_user.id, *assigned_ids]
+        allowed_targets = [f"user:{uid}" for uid in assigned_ids]
+        if allowed_targets:
+            query = query.filter(
+                or_(AuditLog.user_id.in_(allowed_actor_ids), AuditLog.target.in_(allowed_targets))
+            )
+        else:
+            query = query.filter(AuditLog.user_id.in_(allowed_actor_ids))
+
     logs = query.limit(min(limit, 200)).all()
     return [
         {
@@ -828,9 +933,11 @@ def assign_user_to_admin(
     if new_admin:
         frontend_url = os.getenv("FRONTEND_URL", "https://aicpa.duckdns.org")
         client_link = f"{frontend_url}/admin-user-detail?user_id={client.id}"
-        super_admin_name = current_user.name or current_user.email
-        client_display = client.name or client.email
-        phone_html = f"<p style='margin:4px 0;'><strong>Phone:</strong> {client.phone}</p>" if client.phone else ""
+        super_admin_name = html.escape(current_user.name or current_user.email or "")
+        client_display = html.escape(client.name or client.email or "")
+        admin_display = html.escape(new_admin.name or "Admin")
+        client_email_safe = html.escape(client.email or "")
+        phone_html = f"<p style='margin:4px 0;'><strong>Phone:</strong> {html.escape(client.phone)}</p>" if client.phone else ""
 
         email_body = f"""
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.6;color:#1e293b;max-width:580px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.05);">
@@ -839,11 +946,11 @@ def assign_user_to_admin(
             <p style="color:#94a3b8;margin:6px 0 0 0;font-size:13px;">Client Portfolio Assignment Notification</p>
           </div>
           <div style="padding:28px;">
-            <p style="font-size:15px;margin-top:0;">Hello <strong>{new_admin.name or 'Admin'}</strong>,</p>
+            <p style="font-size:15px;margin-top:0;">Hello <strong>{admin_display}</strong>,</p>
             <p style="font-size:14px;color:#334155;">Super Admin <strong>{super_admin_name}</strong> has assigned a client to your portfolio:</p>
             <div style="background-color:#f8fafc;border-left:4px solid #0284c7;padding:16px;margin:20px 0;border-radius:6px;font-size:14px;">
               <p style="margin:4px 0;"><strong>Client Name:</strong> {client_display}</p>
-              <p style="margin:4px 0;"><strong>Client Email:</strong> {client.email}</p>
+              <p style="margin:4px 0;"><strong>Client Email:</strong> {client_email_safe}</p>
               {phone_html}
             </div>
             <p style="font-size:14px;color:#475569;">You now have administrative responsibility to review their uploaded documents, upload finalized tax returns, and assist them through filing.</p>
@@ -924,8 +1031,9 @@ def bulk_assign_users_to_admin(
     if new_admin and count > 0:
         frontend_url = os.getenv("FRONTEND_URL", "https://aicpa.duckdns.org")
         dashboard_link = f"{frontend_url}/admin-dashboard"
-        super_admin_name = current_user.name or current_user.email
-        items_html = "".join(f"<li style='margin:4px 0;'>{name}</li>" for name in client_names[:10])
+        super_admin_name = html.escape(current_user.name or current_user.email or "")
+        admin_display = html.escape(new_admin.name or "Admin")
+        items_html = "".join(f"<li style='margin:4px 0;'>{html.escape(name)}</li>" for name in client_names[:10])
         if len(client_names) > 10:
             items_html += f"<li style='margin:4px 0;color:#64748b;'><em>...and {len(client_names) - 10} more clients</em></li>"
 
@@ -936,7 +1044,7 @@ def bulk_assign_users_to_admin(
             <p style="color:#94a3b8;margin:6px 0 0 0;font-size:13px;">Batch Client Portfolio Assignment Notification</p>
           </div>
           <div style="padding:28px;">
-            <p style="font-size:15px;margin-top:0;">Hello <strong>{new_admin.name or 'Admin'}</strong>,</p>
+            <p style="font-size:15px;margin-top:0;">Hello <strong>{admin_display}</strong>,</p>
             <p style="font-size:14px;color:#334155;">Super Admin <strong>{super_admin_name}</strong> has assigned <strong>{count} client(s)</strong> to your portfolio:</p>
             <ul style="background-color:#f8fafc;border-left:4px solid #0284c7;padding:12px 16px 12px 32px;margin:20px 0;border-radius:6px;font-size:14px;">
               {items_html}

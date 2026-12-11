@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { AuthShell } from '../components/AuthShell';
 
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
 
-  const [status, setStatus] = useState('verifying'); // verifying, success, failed, invalid
+  const [status, setStatus] = useState('verifying');
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -37,99 +39,85 @@ export default function VerifyEmail() {
   }, [token]);
 
   return (
-    <div className="auth-shell page-enter">
-      {/* Brand Side */}
-      <div className="auth-brand">
+    <AuthShell
+      backTo="/login"
+      backLabel="Back to Sign In"
+      sideDescription="Verifying your secure portal identity to protect client confidentiality and tax documents."
+    >
+      <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center">
+        {status === 'verifying' && (
+          <>
+            <div className="w-12 h-12 rounded-xl bg-[#0D7A63]/10 text-[#0D7A63] flex items-center justify-center mx-auto mb-4">
+              <Clock className="w-6 h-6 animate-pulse" />
+            </div>
+            <h1 className="font-serif text-2xl font-semibold text-[#0B1320]">
+              Verifying your email...
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">
+              Please wait a moment while we authorize your credentials.
+            </p>
+          </>
+        )}
 
-        <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <img
-            src="/images/brand-logo-mark.webp"
-            alt="ABC CPA & Advisory"
-            style={{
-              width: '58px',
-              height: '58px',
-              borderRadius: '14px',
-              marginBottom: '16px',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
-              border: '1px solid rgba(255, 255, 255, 0.14)'
-            }}
-            width="58"
-            height="58"
-          />
-          <h2 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '24px', fontWeight: 600, color: '#FFFFFF', margin: 0 }}>
-            ABC CPA &amp; Advisory
-          </h2>
-          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#60A5FA', marginTop: '6px' }}>
-            Tax Advisory &amp; Accounting Services
-          </div>
-        </div>
+        {status === 'invalid' && (
+          <>
+            <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <XCircle className="w-6 h-6" />
+            </div>
+            <h1 className="font-serif text-2xl font-semibold text-[#0B1320]">Invalid Link</h1>
+            <p className="mt-2 text-sm text-slate-600">
+              This verification link is missing a token. Please use the link from your registration email.
+            </p>
+            <Link
+              to="/login"
+              className="mt-6 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#0D7A63] hover:bg-[#09614E] text-white text-sm font-semibold transition-colors"
+            >
+              Go to Sign In
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </>
+        )}
 
-        <div className="brand-divider"></div>
+        {status === 'success' && (
+          <>
+            <div className="w-12 h-12 rounded-xl bg-[#0D7A63]/10 text-[#0D7A63] flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <h1 className="font-serif text-2xl font-semibold text-[#0B1320]">{message}</h1>
+            <p className="mt-2 text-sm text-slate-600">
+              {message === 'Already Verified'
+                ? 'Your email is already verified. You can sign in below.'
+                : 'Your email has been verified. You can now access your login portal.'}
+            </p>
+            <Link
+              to="/login"
+              className="mt-6 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#0D7A63] hover:bg-[#09614E] text-white text-sm font-semibold transition-colors"
+            >
+              Sign In to Portal
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </>
+        )}
 
-        <p>
-          Verifying your secure portal identity to protect client confidentiality and tax documents.
-        </p>
+        {status === 'failed' && (
+          <>
+            <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <XCircle className="w-6 h-6" />
+            </div>
+            <h1 className="font-serif text-2xl font-semibold text-[#0B1320]">
+              Verification Failed
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">{message}</p>
+            <Link
+              to="/resend-verification"
+              className="mt-6 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#0D7A63] hover:bg-[#09614E] text-white text-sm font-semibold transition-colors"
+            >
+              Request New Link
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </>
+        )}
       </div>
-
-      {/* Form Side */}
-      <div className="auth-form-side">
-        <div className="auth-box" style={{ textAlign: 'center' }}>
-          {status === 'verifying' && (
-            <>
-              <div style={{ fontSize: '48px', marginBottom: '16px', color: '#047857' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '48px' }}>pending</span>
-              </div>
-              <h1>Verifying your email...</h1>
-              <p className="auth-subtitle">Please wait a moment while we authorize your credentials.</p>
-            </>
-          )}
-
-          {status === 'invalid' && (
-            <>
-              <div style={{ fontSize: '48px', marginBottom: '16px', color: 'var(--error, #DC2626)' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '48px' }}>cancel</span>
-              </div>
-              <h1>Invalid Link</h1>
-              <p className="auth-subtitle">
-                This verification link is missing a token.<br />Please use the link from your registration email.
-              </p>
-              <Link to="/login" className="artha-pill-btn artha-pill-primary" style={{ marginTop: '20px' }}>
-                Go to Sign In
-              </Link>
-            </>
-          )}
-
-          {status === 'success' && (
-            <>
-              <div style={{ fontSize: '48px', marginBottom: '16px', color: '#047857' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '48px' }}>check_circle</span>
-              </div>
-              <h1>{message}</h1>
-              <p className="auth-subtitle">
-                {message === 'Already Verified'
-                  ? 'Your email is already verified. You can sign in below.'
-                  : 'Your email has been verified. You can now access your login portal.'}
-              </p>
-              <Link to="/login" className="artha-pill-btn artha-pill-primary" style={{ marginTop: '20px' }}>
-                Sign In to Portal
-              </Link>
-            </>
-          )}
-
-          {status === 'failed' && (
-            <>
-              <div style={{ fontSize: '48px', marginBottom: '16px', color: 'var(--error, #DC2626)' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '48px' }}>cancel</span>
-              </div>
-              <h1>Verification Failed</h1>
-              <p className="auth-subtitle">{message}</p>
-              <Link to="/resend-verification" className="artha-pill-btn artha-pill-primary" style={{ marginTop: '20px' }}>
-                Request New Link
-              </Link>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

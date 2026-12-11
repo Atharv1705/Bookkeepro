@@ -1,13 +1,38 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Briefcase,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileCheck2,
+  FileSpreadsheet,
+  FileText,
+  FolderLock,
+  MessageSquare,
+  Scale,
+  Sparkles,
+  UserCheck,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useChatbot } from '../context/ChatbotContext';
 import { useToast } from '../context/ToastContext';
 import CountUp from '../components/CountUp';
+import DocumentPreviewModal from '../components/DocumentPreviewModal';
+import StatusChip from '../components/StatusChip';
+import { useDocumentViewer } from '../hooks/useDocumentViewer';
+import { getDefaultTaxYear } from '../utils/taxYear';
 
 export default function UserDashboard() {
   const { user, authFetch } = useAuth();
+  const { openChatbot } = useChatbot();
   const { showToast } = useToast();
-  const navigate = useNavigate();
+  const { previewDoc, viewDoc, closePreview } = useDocumentViewer(authFetch, showToast);
   const [engagementChecked, setEngagementChecked] = useState(false);
   const [engagementDisabled, setEngagementDisabled] = useState(false);
   const [adminDocs, setAdminDocs] = useState([]);
@@ -15,13 +40,13 @@ export default function UserDashboard() {
   const [docLoading, setDocLoading] = useState(false);
   const [engagementLink, setEngagementLink] = useState(null);
   const [deadlines, setDeadlines] = useState([]);
-  
-  // Reject comment panel for admin docs: { docId, note }
   const [rejectPanel, setRejectPanel] = useState(null);
+
+  const defaultTaxYear = getDefaultTaxYear();
 
   const checkEngagement = useCallback(async () => {
     try {
-      const res = await authFetch("/api/auth/me");
+      const res = await authFetch('/api/auth/me');
       if (res.ok) {
         const data = await res.json();
         if (data.engagement_acknowledged_at) {
@@ -29,28 +54,30 @@ export default function UserDashboard() {
           setEngagementDisabled(true);
         }
       }
-      
-      const tplRes = await authFetch(`/api/upload/templates?category=engagement&tax_year=${new Date().getFullYear()}`);
+
+      const tplRes = await authFetch(
+        `/api/upload/templates?category=engagement&tax_year=${defaultTaxYear}`,
+      );
       if (tplRes.ok) {
         const tpls = await tplRes.json();
         if (tpls && tpls.length > 0) {
           setEngagementLink(tpls[0].download);
         } else {
-          setEngagementLink("/Engagement_Letter_Template.pdf");
+          setEngagementLink('/Engagement_Letter_Template.pdf');
         }
       } else {
-        setEngagementLink("/Engagement_Letter_Template.pdf");
+        setEngagementLink('/Engagement_Letter_Template.pdf');
       }
     } catch (err) {
       console.error(err);
-      setEngagementLink("/Engagement_Letter_Template.pdf");
+      setEngagementLink('/Engagement_Letter_Template.pdf');
     }
-  }, [authFetch]);
+  }, [authFetch, defaultTaxYear]);
 
   const loadAdminDocs = useCallback(async () => {
     setLoadingDocs(true);
     try {
-      const res = await authFetch("/api/upload/admin-documents");
+      const res = await authFetch('/api/upload/admin-documents');
       if (res.ok) {
         setAdminDocs(await res.json());
       }
@@ -63,13 +90,13 @@ export default function UserDashboard() {
 
   const loadDeadlines = useCallback(async () => {
     try {
-      const res = await authFetch("/api/review/my-deadlines");
+      const res = await authFetch('/api/review/my-deadlines');
       if (res.ok) {
         const data = await res.json();
         setDeadlines(Array.isArray(data) ? data : []);
       }
     } catch (err) {
-      console.error("Failed to load deadlines:", err);
+      console.error('Failed to load deadlines:', err);
     }
   }, [authFetch]);
 
@@ -79,10 +106,9 @@ export default function UserDashboard() {
     loadDeadlines();
   }, [checkEngagement, loadAdminDocs, loadDeadlines]);
 
-  // Poll every 15s while any doc still has ai_summary === null (backend still processing)
   useEffect(() => {
-    const hasPending = adminDocs.some(d => d.ai_summary === null);
-    if (!hasPending) return;
+    const hasPending = adminDocs.some((d) => d.ai_summary === null);
+    if (!hasPending) return undefined;
     const timer = setInterval(loadAdminDocs, 15000);
     return () => clearInterval(timer);
   }, [adminDocs, loadAdminDocs]);
@@ -95,9 +121,9 @@ export default function UserDashboard() {
     }
     try {
       setEngagementChecked(true);
-      const res = await authFetch("/api/auth/acknowledge-engagement", { method: "POST" });
+      const res = await authFetch('/api/auth/acknowledge-engagement', { method: 'POST' });
       if (res.ok) {
-        showToast("Engagement Letter acknowledged successfully", "success");
+        showToast('Engagement Letter acknowledged successfully', 'success');
         setEngagementDisabled(true);
       } else {
         setEngagementChecked(false);
@@ -108,24 +134,9 @@ export default function UserDashboard() {
     }
   };
 
-  const viewDoc = async (storageKey) => {
-    try {
-      const res = await authFetch(`/api/upload/view-url?key=${encodeURIComponent(storageKey)}`);
-      if (res.ok) {
-        const data = await res.json();
-        window.open(data.url, "_blank");
-      } else {
-        showToast("Could not generate view link", "error");
-      }
-    } catch (err) {
-      console.error(err);
-      showToast("Could not generate view link", "error");
-    }
-  };
-
   const downloadDoc = async (storageKey, originalFilename) => {
     try {
-      const res = await authFetch(`/api/upload/view-url?key=${encodeURIComponent(storageKey)}`);
+      const res = await authFetch(`/api/upload/view-url?key=${encodeURIComponent(storageKey)}&inline=false`);
       if (res.ok) {
         const data = await res.json();
         const fileRes = await fetch(data.url);
@@ -139,566 +150,555 @@ export default function UserDashboard() {
         a.remove();
         window.URL.revokeObjectURL(url);
       } else {
-        showToast("Could not generate download link", "error");
+        showToast('Could not generate download link', 'error');
       }
     } catch (err) {
       console.error(err);
-      showToast("Error downloading document", "error");
+      showToast('Error downloading document', 'error');
     }
   };
 
-  const respondDoc = async (docId, approved, reason = "") => {
+  const respondDoc = async (docId, approved, reason = '') => {
     if (docLoading) return;
     setDocLoading(true);
     try {
-      const res = await authFetch("/api/review/admin-doc-response", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ doc_id: docId, status: approved ? "approved" : "rejected", reason })
+      const res = await authFetch('/api/review/admin-doc-response', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ doc_id: docId, status: approved ? 'approved' : 'rejected', reason }),
       });
       if (res.ok) {
         setRejectPanel(null);
-        showToast(`Document ${approved ? 'approved' : 'rejected'} successfully`, "success");
+        showToast(`Document ${approved ? 'approved' : 'rejected'} successfully`, 'success');
         loadAdminDocs();
       } else {
-        showToast("Failed to submit response", "error");
+        showToast('Failed to submit response', 'error');
       }
     } catch (err) {
       console.error(err);
-      showToast("Network error", "error");
+      showToast('Network error', 'error');
     } finally {
       setDocLoading(false);
     }
   };
 
-  const openUserRejectPanel = (docId) => {
-    setRejectPanel({ docId, note: '' });
-  };
-
-  // ── Derived Numbers (Constraint 1) ─────────────────────────
   const totalDeliverables = adminDocs.length;
-  const approvedDocs = adminDocs.filter(d => d.review_status === 'approved').length;
-  const pendingReviewDocs = adminDocs.filter(d => d.review_status === 'sent_for_approval' || d.review_status === 'pending' || !d.review_status).length;
-  const percentApproved = totalDeliverables > 0 ? Math.round((approvedDocs / totalDeliverables) * 100) : 0;
+  const approvedDocs = adminDocs.filter(
+    (d) => d.review_status === 'approved' || d.review_status === 'filed',
+  ).length;
+  const pendingReviewDocs = adminDocs.filter(
+    (d) => d.review_status === 'sent_for_approval',
+  ).length;
+  const percentApproved =
+    totalDeliverables > 0 ? Math.round((approvedDocs / totalDeliverables) * 100) : 0;
 
-  // Next deadline calculation
-  const upcomingDeadlines = deadlines.filter(d => typeof d.days_left === 'number');
-  const minDeadline = upcomingDeadlines.length > 0 
-    ? upcomingDeadlines.reduce((min, d) => d.days_left < min.days_left ? d : min, upcomingDeadlines[0]) 
-    : null;
-  const isAnyOverdue = deadlines.some(d => d.is_overdue || d.days_left < 0);
-
-  // SVG Progress Ring calculations (radius 38, perimeter = 2 * PI * 38 = 238.76)
-  const ringRadius = 38;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const strokeDashoffset = totalDeliverables > 0 
-    ? ringCircumference - (percentApproved / 100) * ringCircumference 
-    : ringCircumference;
+  const upcomingDeadlines = deadlines.filter((d) => typeof d.days_left === 'number');
+  const minDeadline =
+    upcomingDeadlines.length > 0
+      ? upcomingDeadlines.reduce(
+        (min, d) => (d.days_left < min.days_left ? d : min),
+        upcomingDeadlines[0],
+      )
+      : null;
+  const isAnyOverdue = deadlines.some((d) => d.is_overdue || d.days_left < 0);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* ================= 1. EXECUTIVE AURORA HERO ================= */}
-      <section className="dash-hero dash-rise" style={{ '--i': 0 }}>
-        <div>
-          <div className="dash-hero-eyebrow">
-            <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>shield</span>
-            CLIENT ADVISORY VAULT
+    <div className="space-y-6">
+      <DocumentPreviewModal doc={previewDoc} onClose={closePreview} />
+
+      {/* 1. Crisp Luminous Executive Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="font-semibold uppercase tracking-[0.14em] text-[#0D7A63]">
+              Client Advisory Vault
+            </span>
+            <span className="text-slate-300">&middot;</span>
+            <span className="font-mono text-slate-600">TY {defaultTaxYear}</span>
+            <span className="text-slate-300">&middot;</span>
+            <span>Secure Client Portal</span>
           </div>
-          <h1 className="dash-hero-title">Welcome, {user?.name || user?.email?.split('@')[0]}</h1>
-          <p className="dash-hero-sub">
-            Secure workspace for document exchange, verified tax filings, and AI ledger reconciliation.
+          <h1 className="mt-1 font-serif text-2xl sm:text-[28px] font-semibold tracking-tight text-[#0B1320]">
+            Welcome, {user?.name || user?.email?.split('@')[0]}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Client management portal for structured document collection, AI accounting workflows, and CFO/CPA deliverables.
           </p>
-
-          <div className="dash-hero-badges">
-            <div className="dash-glass-pill">
-              <span className="material-symbols-outlined">verified</span>
-              <span>Active Client Vault</span>
-            </div>
-            <div className="dash-glass-pill">
-              <span className="material-symbols-outlined">calendar_today</span>
-              <span>TY {new Date().getFullYear()}</span>
-            </div>
-            <div className="dash-glass-pill">
-              <span className="material-symbols-outlined">lock</span>
-              <span>Secure Client Portal</span>
-            </div>
-          </div>
         </div>
 
-        {/* Right: SVG Progress Ring */}
-        <div className="dash-progress-ring-wrap">
-          <svg className="dash-progress-ring-svg" viewBox="0 0 96 96">
-            <defs>
-              <linearGradient id="userRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#3B82F6" />
-                <stop offset="100%" stopColor="#14B8A6" />
-              </linearGradient>
-            </defs>
-            <circle
-              className="dash-progress-ring-track"
-              cx="48"
-              cy="48"
-              r={ringRadius}
-              strokeWidth="7"
-              fill="none"
-            />
-            {totalDeliverables > 0 && (
-              <circle
-                className="dash-progress-ring-bar"
-                cx="48"
-                cy="48"
-                r={ringRadius}
-                strokeWidth="7"
-                fill="none"
-                stroke="url(#userRingGrad)"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={strokeDashoffset}
-              />
-            )}
-          </svg>
-          <div style={{
-            position: 'absolute',
-            marginTop: '26px',
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: '18px',
-            fontWeight: 700,
-            color: '#FFFFFF'
-          }}>
-            {totalDeliverables === 0 ? '-' : <CountUp value={percentApproved} suffix="%" />}
-          </div>
-          <div className="dash-progress-caption">
-            {totalDeliverables === 0 ? 'No deliverables yet' : 'Deliverables approved'}
-          </div>
-        </div>
-      </section>
-
-      {/* ================= 2. KPI STRIP ================= */}
-      <section className="dash-kpis dash-rise" style={{ '--i': 1 }}>
-        {/* Deliverables */}
-        <div className="dash-card dash-kpi-card">
-          <div className="dash-kpi-bar dash-kpi-bar--blue" />
-          <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Deliverables</span>
-            <div className="dash-chip dash-chip--blue">
-              <span className="material-symbols-outlined">folder_open</span>
-            </div>
-          </div>
-          <div className="dash-kpi-value">
-            <CountUp value={totalDeliverables} />
-          </div>
-        </div>
-
-        {/* Needs your review */}
-        <div className="dash-card dash-kpi-card">
-          <div className="dash-kpi-bar dash-kpi-bar--amber" />
-          <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Needs your review</span>
-            <div className="dash-chip dash-chip--amber">
-              <span className="material-symbols-outlined">pending_actions</span>
-            </div>
-          </div>
-          <div className="dash-kpi-value">
-            <CountUp value={pendingReviewDocs} />
-            {pendingReviewDocs > 0 && <span className="dash-pulse-dot" title="Action pending" />}
-          </div>
-        </div>
-
-        {/* Approved */}
-        <div className="dash-card dash-kpi-card">
-          <div className="dash-kpi-bar dash-kpi-bar--green" />
-          <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Approved</span>
-            <div className="dash-chip dash-chip--green">
-              <span className="material-symbols-outlined">task_alt</span>
-            </div>
-          </div>
-          <div className="dash-kpi-value">
-            <CountUp value={approvedDocs} />
-          </div>
-        </div>
-
-        {/* Next deadline */}
-        <div className="dash-card dash-kpi-card">
-          <div className={`dash-kpi-bar ${isAnyOverdue ? 'dash-kpi-bar--red' : 'dash-kpi-bar--blue'}`} />
-          <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Next deadline</span>
-            <div className={`dash-chip ${isAnyOverdue ? 'dash-chip--red' : 'dash-chip--blue'}`}>
-              <span className="material-symbols-outlined">event</span>
-            </div>
-          </div>
-          <div className="dash-kpi-value" style={{ color: isAnyOverdue ? '#DC2626' : 'var(--ink, #0A2540)', fontSize: minDeadline ? '24px' : '30px' }}>
-            {!minDeadline ? (
-              'None'
-            ) : minDeadline.is_overdue || minDeadline.days_left < 0 ? (
-              <span style={{ color: '#DC2626' }}>Overdue</span>
-            ) : (
-              `${minDeadline.days_left}d`
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* ================= 3. URGENT FILING DEADLINES BANNER ================= */}
-      {deadlines && deadlines.some(d => d.days_left <= 7) && (
-        <section className={`dash-alert ${deadlines.some(d => d.is_overdue || d.days_left < 0) ? 'dash-alert--overdue' : ''} dash-rise`} style={{ '--i': 2 }}>
-          <div className="dash-alert-left">
-            <div className={`dash-chip ${deadlines.some(d => d.is_overdue || d.days_left < 0) ? 'dash-chip--red' : 'dash-chip--amber'}`}>
-              <span className="material-symbols-outlined">alarm</span>
-            </div>
+        <div className="flex items-center gap-3 shrink-0 self-start md:self-auto">
+          <div className="rounded-lg bg-white border border-slate-200 px-3.5 py-2 flex items-center gap-3">
             <div>
-              <div style={{ fontWeight: 700, color: '#0A2540', fontSize: '14.5px', marginBottom: '3px' }}>
-                Action Required: Upcoming Statutory Tax Deadlines
-              </div>
-              <div style={{ fontSize: '13px', color: '#425466' }}>
-                {deadlines.filter(d => d.days_left <= 7).map((d, idx) => (
-                  <span key={idx} style={{ marginRight: '16px', display: 'inline-block' }}>
-                    <strong>{d.doc_type?.toUpperCase()}</strong>:{' '}
-                    {d.is_overdue || d.days_left < 0 ? (
-                      <span style={{ color: '#DC2626', fontWeight: 600 }}>Overdue by {Math.abs(d.days_left)} day(s)</span>
-                    ) : (
-                      <span>Due in {d.days_left} day(s) ({new Date(d.deadline_date).toLocaleDateString()})</span>
-                    )}
-                  </span>
-                ))}
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Deliverables Approved
+              </p>
+              <p className="font-mono tabular-nums text-sm font-bold text-[#0B1320]">
+                {totalDeliverables === 0 ? '—' : `${percentApproved}%`}
+              </p>
+            </div>
+            <div className="w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full bg-[#0D7A63] rounded-full transition-all duration-500"
+                style={{ width: `${totalDeliverables === 0 ? 0 : percentApproved}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Urgent Filing Deadlines Banner */}
+      {deadlines && deadlines.some((d) => d.days_left <= 7) && (
+        <div
+          className={`rounded-xl bg-white border px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isAnyOverdue ? 'border-red-200/90' : 'border-amber-200/90'
+            }`}
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div
+              className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isAnyOverdue ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'
+                }`}
+            >
+              <CalendarClock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#0B1320]">
+                Action Required: Upcoming CPA Filing Deadlines
+              </p>
+              <div className="mt-0.5 text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+                {deadlines
+                  .filter((d) => d.days_left <= 7)
+                  .map((d, idx) => (
+                    <span key={idx}>
+                      <strong className="text-slate-700">{d.doc_type?.toUpperCase()}:</strong>{' '}
+                      {d.is_overdue || d.days_left < 0 ? (
+                        <span className="font-semibold text-red-600">
+                          Overdue by {Math.abs(d.days_left)} day(s)
+                        </span>
+                      ) : (
+                        <span>
+                          Due in {d.days_left} day(s) ({new Date(d.deadline_date).toLocaleDateString()})
+                        </span>
+                      )}
+                    </span>
+                  ))}
               </div>
             </div>
           </div>
-        </section>
+          <Link
+            to="/upload-personal"
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors shrink-0 self-start sm:self-auto ${isAnyOverdue ? 'text-red-700 hover:text-red-900' : 'text-amber-800 hover:text-amber-950'
+              }`}
+          >
+            Open Personal Vault
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
       )}
 
-      {/* ================= 4. ENGAGEMENT LETTER MODULE ================= */}
-      <section className="dash-card dash-rise" style={{ '--i': 3, padding: '24px 26px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', marginBottom: '18px' }}>
-          <div>
-            <h3 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '18px', color: '#0A2540', margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className="material-symbols-outlined" style={{ color: '#1D4ED8', fontSize: '20px' }}>handshake</span>
-              Professional Engagement Letter
-            </h3>
-            <p style={{ fontSize: '13px', color: '#425466', margin: 0 }}>
-              Annual terms of engagement &amp; professional representation for Tax Year {new Date().getFullYear()}.
+      {/* 3. Unified 4-Column Hairline KPI Ledger Strip */}
+      <section
+        aria-label="Client Vault Metrics"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200/80 rounded-xl overflow-hidden border border-slate-200/90"
+      >
+        <div className="bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span>Deliverables</span>
+            <FolderLock className="w-4 h-4 text-[#112238]" />
+          </div>
+          <p className="mt-2 font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#0B1320]">
+            <CountUp value={totalDeliverables} />
+          </p>
+          <p className="mt-1 text-xs text-slate-500">TY {defaultTaxYear} CPA packages</p>
+        </div>
+
+        <div className="bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span>Needs Your Review</span>
+            <Clock className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <p className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#0B1320]">
+              <CountUp value={pendingReviewDocs} />
             </p>
+            {pendingReviewDocs > 0 && (
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" title="Action pending" />
+            )}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">Awaiting client sign-off</p>
+        </div>
+
+        <div className="bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span>Approved</span>
+            <CheckCircle2 className="w-4 h-4 text-[#0D7A63]" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2.5">
+            <p className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#0B1320]">
+              <CountUp value={approvedDocs} />
+            </p>
+            <span className="font-mono tabular-nums text-xs font-semibold text-[#0D7A63]">
+              {percentApproved}% approved
+            </span>
+          </div>
+          <div className="mt-2 h-1 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div
+              className="h-full bg-[#0D7A63] rounded-full transition-all"
+              style={{ width: `${percentApproved}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span>Next Deadline</span>
+            <AlertTriangle
+              className={`w-4 h-4 ${isAnyOverdue ? 'text-red-600' : 'text-[#112238]'}`}
+            />
+          </div>
+          <p
+            className={`mt-2 font-serif text-2xl sm:text-[26px] font-semibold leading-tight ${isAnyOverdue ? 'text-red-600' : 'text-[#0B1320]'
+              }`}
+          >
+            {!minDeadline
+              ? 'None'
+              : minDeadline.is_overdue || minDeadline.days_left < 0
+                ? 'Overdue'
+                : `${minDeadline.days_left} days`}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {minDeadline
+              ? `${minDeadline.doc_type?.toUpperCase()} · ${new Date(minDeadline.deadline_date).toLocaleDateString()}`
+              : 'No active filing deadlines'}
+          </p>
+        </div>
+      </section>
+
+      {/* 4. Professional Engagement Letter Section */}
+      <section className="rounded-xl bg-white border border-slate-200/90 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Scale className="w-4 h-4 text-[#112238] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="font-serif text-base font-semibold text-[#0B1320]">
+                Professional Engagement Letter
+              </h2>
+              <p className="text-xs text-slate-500">
+                Annual terms of engagement &amp; professional representation for Tax Year {defaultTaxYear}.
+              </p>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            {engagementDisabled ? (
-              <span className="dash-pill dash-pill--approved">
-                Acknowledged &amp; Verified
-              </span>
-            ) : (
-              <span className="dash-pill dash-pill--pending">
-                Action Required
-              </span>
-            )}
+          <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold ${engagementDisabled ? 'text-[#0D7A63]' : 'text-amber-700'
+                }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${engagementDisabled ? 'bg-[#0D7A63]' : 'bg-amber-500'
+                  }`}
+              />
+              {engagementDisabled ? 'Acknowledged & Verified' : 'Signature Required'}
+            </span>
 
             {engagementLink && (
               <a
                 href={engagementLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="artha-pill-btn artha-pill-outline"
-                style={{ padding: '6px 14px', fontSize: '12px' }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0B1320] transition-colors"
               >
-                <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>download</span>
+                <Download className="w-3.5 h-3.5 text-slate-500" />
                 Download PDF
               </a>
             )}
           </div>
         </div>
 
-        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '14px', padding: '16px 18px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '14px', cursor: engagementDisabled ? 'default' : 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={engagementChecked}
-              disabled={engagementDisabled}
-              onChange={handleEngagementChange}
-              style={{ width: '18px', height: '18px', accentColor: '#1D4ED8', cursor: engagementDisabled ? 'default' : 'pointer' }}
-            />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, color: '#0A2540', fontSize: '13.5px' }}>
-                I acknowledge and accept the ABC CPA Engagement Agreement
-              </div>
-              <div style={{ fontSize: '12px', color: '#425466', marginTop: '2px' }}>
-                Authorizes our advisory team to prepare filings, represent your accounts, and maintain confidential financial ledgers.
-              </div>
-            </div>
-            <div className={`dash-chip ${engagementChecked ? 'dash-chip--green' : 'dash-chip--amber'}`} style={{ width: '32px', height: '32px', borderRadius: '50%' }}>
-              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
-                {engagementChecked ? 'done' : 'hourglass_top'}
+        <div className="px-5 py-3.5 bg-[#F8FAFC]">
+          <label
+            className={`flex items-start justify-between gap-4 ${engagementDisabled ? 'cursor-default' : 'cursor-pointer'
+              }`}
+          >
+            <span className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                checked={engagementChecked}
+                disabled={engagementDisabled}
+                onChange={handleEngagementChange}
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#0D7A63] focus:ring-[#0D7A63] cursor-pointer"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-[#0B1320]">
+                  I acknowledge and accept the ABC CPA Engagement Agreement
+                </span>
+                <span className="block mt-0.5 text-xs text-slate-500">
+                  Authorizes our advisory team to prepare filings, represent your accounts, and maintain confidential financial ledgers.
+                </span>
               </span>
-            </div>
+            </span>
+            {engagementChecked && (
+              <CheckCircle2 className="w-4 h-4 text-[#0D7A63] shrink-0 mt-0.5" />
+            )}
           </label>
         </div>
       </section>
 
-      {/* ================= 5. PRACTICE VAULT ACTION HUB ================= */}
-      <section className="dash-vault-grid dash-rise" style={{ '--i': 4 }}>
-        {/* Personal Docs Card */}
-        <div className="dash-card dash-vault-card">
+      {/* 5. Direct Vault Access — 2-Column Executive Split */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="rounded-xl bg-white border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between saas-card-hover">
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div className="dash-vault-tile dash-vault-tile--brand">
-                <span className="material-symbols-outlined" style={{ fontSize: '26px' }}>person</span>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-[#112238] text-white flex items-center justify-center shrink-0">
+                  <UserCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Form 1040 / W-2
+                  </p>
+                  <h2 className="font-serif text-lg font-semibold text-[#0B1320]">
+                    Personal Tax Documents
+                  </h2>
+                </div>
               </div>
-              <span className="dash-pill dash-pill--info">FORM 1040 / W-2</span>
             </div>
 
-            <h3 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '19px', color: '#0A2540', margin: '0 0 6px' }}>
-              Personal Tax Documents
-            </h3>
-            <p style={{ fontSize: '13px', color: '#425466', margin: '0 0 14px', lineHeight: 1.5 }}>
-              Upload wage statements, 1099 contracts, government IDs, foreign bank disclosures (FBAR), and itemized deduction records.
+            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
+              Upload wage statements, 1099 contracts, government IDs, mortgage statements, and itemized deduction records.
             </p>
 
-            <ul className="dash-vault-list">
-              <li>
-                <span className="material-symbols-outlined check-icon">check_circle</span>
+            <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-700">
+              <li className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-[#0D7A63] shrink-0" />
                 W-2s, 1099-NEC, 1099-INT/DIV &amp; K-1 Pass-Throughs
               </li>
-              <li>
-                <span className="material-symbols-outlined check-icon">check_circle</span>
-                FinCEN 114 (FBAR) &amp; Form 8938 Foreign Assets
+              <li className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-[#0D7A63] shrink-0" />
+                Prior-Year Returns &amp; Signed Taxpayer Organizers
               </li>
-              <li>
-                <span className="material-symbols-outlined check-icon">check_circle</span>
+              <li className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-[#0D7A63] shrink-0" />
                 Mortgage 1098 &amp; Charitable Deduction Receipts
               </li>
             </ul>
           </div>
 
-          <button
-            className="artha-pill-btn artha-pill-primary dash-focusable"
-            style={{ width: '100%', justifyContent: 'center' }}
-            disabled={!engagementChecked}
-            onClick={() => navigate('/upload-personal')}
-          >
-            Access Personal Vault
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>arrow_forward</span>
-          </button>
+          {engagementChecked ? (
+            <Link
+              to="/upload-personal"
+              className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0D7A63] hover:bg-[#09614E] text-white text-sm font-semibold transition-colors"
+            >
+              Access Personal Vault
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0D7A63] opacity-50 cursor-not-allowed text-white text-sm font-semibold"
+            >
+              Access Personal Vault
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        {/* Business Docs Card */}
-        <div className="dash-card dash-vault-card dash-vault-card--business">
+        <div className="rounded-xl bg-white border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between saas-card-hover">
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div className="dash-vault-tile dash-vault-tile--success">
-                <span className="material-symbols-outlined" style={{ fontSize: '26px' }}>business_center</span>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-[#0D7A63] text-white flex items-center justify-center shrink-0">
+                  <Briefcase className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    1120-S / LLC / P&amp;L
+                  </p>
+                  <h2 className="font-serif text-lg font-semibold text-[#0B1320]">
+                    Business &amp; Entity Documents
+                  </h2>
+                </div>
               </div>
-              <span className="dash-pill dash-pill--approved">1120-S / LLC / P&amp;L</span>
             </div>
 
-            <h3 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '19px', color: '#0A2540', margin: '0 0 6px' }}>
-              Business &amp; Entity Documents
-            </h3>
-            <p style={{ fontSize: '13px', color: '#425466', margin: '0 0 14px', lineHeight: 1.5 }}>
+            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
               Upload bank statements for AI reconciliation, payroll summaries, corporate agreements, and asset depreciation logs.
             </p>
 
-            <ul className="dash-vault-list">
-              <li>
-                <span className="material-symbols-outlined check-icon">check_circle</span>
+            <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-700">
+              <li className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-[#0D7A63] shrink-0" />
                 Instant AI Ingestion from Bank Statements (PDF/Image)
               </li>
-              <li>
-                <span className="material-symbols-outlined check-icon">check_circle</span>
+              <li className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-[#0D7A63] shrink-0" />
                 Form 1120, 1120-S &amp; 1065 Partnership Filings
               </li>
-              <li>
-                <span className="material-symbols-outlined check-icon">check_circle</span>
+              <li className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-[#0D7A63] shrink-0" />
                 Balance Sheet, Trial Balance &amp; QuickBooks Ledgers
               </li>
             </ul>
           </div>
 
-          <button
-            className="artha-pill-btn artha-pill-dark dash-focusable"
-            style={{ width: '100%', justifyContent: 'center' }}
-            disabled={!engagementChecked}
-            onClick={() => navigate('/upload-business')}
-          >
-            Access Business Vault
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>arrow_forward</span>
-          </button>
+          {engagementChecked ? (
+            <Link
+              to="/upload-business"
+              className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#112238] hover:bg-[#1B3352] text-white text-sm font-semibold transition-colors"
+            >
+              Access Business Vault
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#112238] opacity-50 cursor-not-allowed text-white text-sm font-semibold"
+            >
+              Access Business Vault
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </section>
 
-      {/* ================= 6. AI ASSISTANT CARD (VIOLET) ================= */}
-      <section className="dash-ai dash-rise" style={{ '--i': 5 }}>
-        <div className="dash-ai-left">
-          <div className="dash-chip dash-chip--violet" style={{ width: '44px', height: '44px' }}>
-            <span className="material-symbols-outlined" style={{ fontSize: '24px' }}>auto_awesome</span>
+      {/* 6. AI Assistant Advisory Strip */}
+      <section className="rounded-xl executive-dark-surface text-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-[#1E3656]">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-lg bg-white/10 text-[#C59B4E] flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5" />
           </div>
           <div>
-            <div style={{ fontWeight: 700, color: 'var(--ink, #0A2540)', fontSize: '15.5px' }}>
-              Ask the AI assistant
-            </div>
-            <div style={{ color: '#425466', fontSize: '13px', marginTop: '2px' }}>
-              Get quick answers about your documents and filings.
-            </div>
+            <h2 className="font-serif text-base font-semibold text-white">
+              Ask the ABC CPA Vault Assistant
+            </h2>
+            <p className="text-xs text-slate-300 mt-0.5">
+              Get immediate answers about your uploaded documents, close workflows, tax statuses, and CFO deliverables.
+            </p>
           </div>
         </div>
-
         <button
-          className="dash-ai-btn dash-focusable"
-          onClick={() => document.querySelector('.chatbot-fab')?.click()}
+          type="button"
+          onClick={openChatbot}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0D7A63] hover:bg-[#09614E] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
         >
-          <span className="material-symbols-outlined" style={{ fontSize: '17px' }}>forum</span>
+          <MessageSquare className="w-4 h-4" />
           Open Assistant
         </button>
       </section>
 
-      {/* ================= 7. CERTIFIED DELIVERABLES TABLE ================= */}
-      <section className="dash-card dash-rise" style={{ '--i': 6, padding: '24px 26px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', marginBottom: '16px' }}>
-          <div>
-            <h3 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '18px', color: '#0A2540', margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className="material-symbols-outlined" style={{ color: '#1D4ED8', fontSize: '20px' }}>inventory_2</span>
-              Final Tax Returns &amp; CPA Deliverables
-            </h3>
-            <p style={{ fontSize: '13px', color: '#425466', margin: 0 }}>
-              Official tax filings, audit defense packages, and reconciled P&amp;L statements finalized by your advisory partner.
-            </p>
+      {/* 7. Final Tax Returns & CPA Deliverables Table */}
+      <section className="rounded-xl bg-white border border-slate-200/90 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-start gap-2.5">
+            <FileCheck2 className="w-4 h-4 text-[#0D7A63] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="font-serif text-base font-semibold text-[#0B1320]">
+                Final Tax Returns &amp; CPA Deliverables
+              </h2>
+              <p className="text-xs text-slate-500">
+                Official tax filings, audit defense packages, and reconciled P&amp;L statements finalized by your advisory partner.
+              </p>
+            </div>
           </div>
-
-          <div style={{ fontSize: '12px', color: '#425466', fontFamily: 'var(--font-mono, monospace)', fontWeight: 600 }}>
-            {adminDocs.length} deliverable{adminDocs.length === 1 ? '' : 's'} available
-          </div>
+          <span className="font-mono text-xs text-slate-500 shrink-0">
+            {adminDocs.length} {adminDocs.length === 1 ? 'deliverable available' : 'deliverables available'}
+          </span>
         </div>
 
         {loadingDocs ? (
-          <div className="dash-table-wrap">
-            <table className="dash-table">
-              <thead>
-                <tr>
-                  <th>Document Label &amp; File</th>
-                  <th>Date Prepared</th>
-                  <th>Status &amp; Client Action</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[1, 2, 3, 4].map(n => (
-                  <tr key={n}>
-                    <td><div className="dash-skeleton" style={{ height: '18px', width: '65%' }} /></td>
-                    <td><div className="dash-skeleton" style={{ height: '16px', width: '50%' }} /></td>
-                    <td><div className="dash-skeleton" style={{ height: '22px', width: '90px' }} /></td>
-                    <td style={{ textAlign: 'right' }}><div className="dash-skeleton" style={{ height: '28px', width: '80px', display: 'inline-block' }} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="p-5 space-y-3">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-12 rounded-lg bg-slate-100 animate-pulse" />
+            ))}
           </div>
         ) : adminDocs.length === 0 ? (
-          <div className="dash-empty-state">
-            <div className="dash-empty-icon">
-              <span className="material-symbols-outlined" style={{ fontSize: '28px' }}>folder_open</span>
-            </div>
-            <h4 style={{ fontSize: '16px', color: '#0A2540', margin: 0 }}>No Deliverables Published Yet</h4>
-            <p style={{ fontSize: '13px', color: '#425466', maxWidth: '440px', margin: 0 }}>
+          <div className="px-5 py-10 text-center">
+            <FileText className="w-6 h-6 text-slate-300 mx-auto" />
+            <p className="mt-2 text-sm font-medium text-slate-700">
+              No Deliverables Published Yet
+            </p>
+            <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
               Once our CPAs review your statements and prepare final returns, they will appear here for your review and approval.
             </p>
           </div>
         ) : (
-          <div className="dash-table-wrap">
-            <table className="dash-table">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr>
-                  <th>Document Label &amp; File</th>
-                  <th>Date Prepared</th>
-                  <th>Status &amp; Client Action</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                <tr className="border-b border-slate-200 bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-5">Document Label &amp; File</th>
+                  <th className="py-3 px-4">Date Prepared</th>
+                  <th className="py-3 px-4">Status &amp; Client Action</th>
+                  <th className="py-3 px-5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
-                {adminDocs.map(doc => (
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {adminDocs.map((doc) => (
                   <React.Fragment key={doc.id}>
-                    <tr>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div className="dash-chip dash-chip--blue" style={{ width: '32px', height: '32px' }}>
-                            <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
-                              picture_as_pdf
-                            </span>
+                    <tr className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3.5 px-5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 rounded-md bg-slate-100 text-[#112238] flex items-center justify-center shrink-0">
+                            <FileSpreadsheet className="w-4 h-4" />
                           </div>
-                          <div>
-                            <div style={{ fontWeight: 600, color: '#0A2540', fontSize: '13.5px' }}>{doc.doc_label}</div>
-                            <div style={{ fontSize: '11.5px', color: '#425466' }}>{doc.filename}</div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#0B1320] truncate">{doc.doc_label}</p>
+                            <p className="font-mono text-xs text-slate-500 truncate">{doc.filename}</p>
                           </div>
                         </div>
                       </td>
-                      <td>
-                        <span style={{ fontSize: '12.5px', color: '#425466' }}>
-                          {new Date(doc.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
-                        </span>
+                      <td className="py-3.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap">
+                        {new Date(doc.created_at).toLocaleDateString(undefined, {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
                       </td>
-                      <td>
-                        {doc.review_status === 'approved' ? (
-                          <span className="dash-pill dash-pill--approved">
-                            Approved by Client
-                          </span>
-                        ) : doc.review_status === 'rejected' ? (
-                          <div>
-                            <span className="dash-pill dash-pill--rejected">
-                              Revision Requested
-                            </span>
-                            {doc.review_note && (
-                              <div style={{ fontSize: '11.5px', color: '#DC2626', marginTop: '4px', fontStyle: 'italic' }}>
-                                Note: &ldquo;{doc.review_note}&rdquo;
-                              </div>
-                            )}
-                          </div>
-                        ) : doc.review_status === 'sent_for_approval' ? (
-                          <div>
-                            <span className="dash-pill dash-pill--pending">
-                              Pending Client Approval
-                            </span>
-                            {doc.review_note && (
-                              <div style={{ fontSize: '11.5px', color: '#92600A', marginTop: '4px', fontStyle: 'italic' }}>
-                                CPA Note: &ldquo;{doc.review_note}&rdquo;
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="dash-pill dash-pill--pending">
-                            Pending Review
-                          </span>
-                        )}
+                      <td className="py-3.5 px-4">
+                        <StatusChip status={doc.review_status || 'pending'} note={doc.review_note} />
                       </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2 flex-wrap justify-end">
                           <button
-                            className="dash-table-action-btn"
+                            type="button"
+                            onClick={() =>
+                              viewDoc(doc.storage_key, {
+                                filename: doc.filename,
+                                subtitle: doc.doc_label,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-[#0B1320] transition-colors cursor-pointer"
                             title="View Document"
-                            onClick={() => viewDoc(doc.storage_key)}
                           >
-                            <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>visibility</span>
+                            <Eye className="w-3.5 h-3.5 text-slate-500" />
+                            View
                           </button>
                           <button
-                            className="dash-table-action-btn"
-                            title="Download Document"
+                            type="button"
                             onClick={() => downloadDoc(doc.storage_key, doc.filename)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-[#0B1320] transition-colors cursor-pointer"
+                            title="Download Document"
                           >
-                            <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>download</span>
+                            <Download className="w-3.5 h-3.5 text-slate-500" />
+                            Download
                           </button>
-
                           {doc.review_status === 'sent_for_approval' && (
                             <>
                               <button
-                                className="artha-pill-btn artha-pill-primary"
-                                style={{ padding: '5px 12px', fontSize: '12px' }}
+                                type="button"
                                 onClick={() => respondDoc(doc.id, true)}
                                 disabled={docLoading}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[#0D7A63] hover:bg-[#09614E] text-white text-xs font-semibold transition-colors cursor-pointer"
                               >
-                                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>check</span>
+                                <Check className="w-3.5 h-3.5" />
                                 Approve
                               </button>
                               <button
-                                className="artha-pill-btn artha-pill-outline"
-                                style={{ padding: '5px 10px', fontSize: '12px', color: '#DC2626', borderColor: 'rgba(220,38,38,0.3)' }}
-                                onClick={() => openUserRejectPanel(doc.id)}
+                                type="button"
+                                onClick={() => setRejectPanel({ docId: doc.id, note: '' })}
                                 disabled={docLoading}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold transition-colors cursor-pointer"
                               >
-                                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>close</span>
                                 Request Changes
                               </button>
                             </>
@@ -707,54 +707,35 @@ export default function UserDashboard() {
                       </td>
                     </tr>
 
-                    {/* Inline Reject Feedback Panel */}
                     {rejectPanel?.docId === doc.id && (
                       <tr key={`reject-${doc.id}`}>
-                        <td colSpan={4} style={{ padding: '0' }}>
-                          <div
-                            style={{
-                              padding: '18px 22px',
-                              background: '#FFF8F8',
-                              borderTop: '1px solid rgba(220, 38, 38, 0.2)',
-                              borderBottom: '1px solid rgba(220, 38, 38, 0.2)',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '12px'
-                            }}
-                          >
-                            <div style={{ fontWeight: 600, fontSize: '13px', color: '#DC2626', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>edit_note</span>
+                        <td colSpan={4} className="p-0">
+                          <div className="p-5 bg-red-50/70 border-y border-red-200 space-y-3">
+                            <p className="text-xs font-semibold text-red-700">
                               Specify Revisions Needed for CPA Review
-                            </div>
+                            </p>
                             <textarea
                               rows={3}
                               placeholder="Please explain the discrepancy, missing deduction, or change requested..."
                               value={rejectPanel.note}
-                              onChange={e => setRejectPanel(prev => ({ ...prev, note: e.target.value }))}
-                              style={{
-                                width: '100%',
-                                padding: '12px 14px',
-                                border: '1px solid rgba(220, 38, 38, 0.3)',
-                                borderRadius: '12px',
-                                fontSize: '13px',
-                                outline: 'none',
-                                fontFamily: 'inherit',
-                                background: '#FFFFFF'
-                              }}
+                              onChange={(e) =>
+                                setRejectPanel((prev) => ({ ...prev, note: e.target.value }))
+                              }
+                              className="w-full p-3 rounded-lg border border-red-200 bg-white text-xs text-[#0B1320] focus:outline-none focus:ring-2 focus:ring-red-500"
                             />
-                            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                            <div className="flex justify-end gap-2">
                               <button
-                                className="artha-pill-btn artha-pill-outline"
-                                style={{ padding: '6px 14px', fontSize: '12px' }}
+                                type="button"
                                 onClick={() => setRejectPanel(null)}
+                                className="px-3.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0B1320] cursor-pointer"
                               >
                                 Cancel
                               </button>
                               <button
-                                className="artha-pill-btn artha-pill-dark"
-                                style={{ padding: '6px 16px', fontSize: '12px', background: '#DC2626', borderColor: '#DC2626' }}
+                                type="button"
                                 disabled={docLoading}
                                 onClick={() => respondDoc(doc.id, false, rejectPanel.note)}
+                                className="px-3.5 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                               >
                                 Submit Revision Request
                               </button>
@@ -773,4 +754,3 @@ export default function UserDashboard() {
     </div>
   );
 }
-

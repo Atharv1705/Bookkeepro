@@ -1,6 +1,9 @@
 import os
 import io
+import html
 import uuid
+import zipfile
+import mimetypes
 import logging
 from datetime import datetime
 import filetype
@@ -38,6 +41,33 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "https://aicpa.duckdns.org")
 BASE_DIR = Path(__file__).resolve().parents[4]
 UPLOAD_DIR = BASE_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+def _get_recipient_admins(db: Session, client_user: User | None) -> list[User]:
+    """Return assigned admin for a client when set, else fallback to admins."""
+    if client_user and client_user.assigned_admin_id:
+        assigned = (
+            db.query(User)
+            .filter(
+                User.id == client_user.assigned_admin_id,
+                User.role.in_([UserRole.admin, UserRole.super_admin]),
+            )
+            .first()
+        )
+        if assigned:
+            return [assigned]
+    return db.query(User).filter(User.role.in_([UserRole.admin, UserRole.super_admin])).all()
+
+
+def _fallback_extracted_meta(status: str, label: str, description: str) -> dict:
+    return {
+        "_meta": {
+            "status": status,
+            "label": label,
+            "description": description,
+            "color": "gray",
+        }
+    }
+
 
 def process_ai_extraction(table: str, doc_id: int, file_path: str, doc_type: str):
     import hashlib
@@ -87,27 +117,24 @@ def process_ai_extraction(table: str, doc_id: int, file_path: str, doc_type: str
         # No cache — run full extraction
         extracted = extract_document_data(file_path, doc_type)
         if extracted is None:
-            # Still save the hash so we don't keep retrying a file that always fails
-            if file_hash:
-                doc = db.query(model_class).filter_by(id=doc_id).first()
-                if doc:
+            doc = db.query(model_class).filter_by(id=doc_id).first()
+            if doc:
+                if file_hash:
                     doc.file_hash = file_hash
-                    # Fix H2: Prevent 'Processing...' forever by setting a placeholder
-                    doc.extracted_data = {
-                        "_meta": {
-                            "status": "unsupported",
-                            "label": "Data Not Available",
-                            "description": "AI extraction is not supported for this file type or no text was found.",
-                            "color": "gray"
-                        }
-                    }
-                    db.commit()
+                # Always write terminal metadata so frontend polling stops even if hashing failed
+                doc.extracted_data = _fallback_extracted_meta(
+                    "unsupported",
+                    "Data Not Available",
+                    "AI extraction is not supported for this file type or no text was found.",
+                )
+                db.commit()
             return
 
         doc = db.query(model_class).filter_by(id=doc_id).first()
         if doc:
             doc.extracted_data = extracted
-            doc.file_hash      = file_hash
+            if file_hash:
+                doc.file_hash = file_hash
             db.commit()
             try:
                 raw_text = extract_raw_text(file_path)
@@ -118,6 +145,18 @@ def process_ai_extraction(table: str, doc_id: int, file_path: str, doc_type: str
 
     except Exception as e:
         logger.error(f"Failed to update DB with AI extraction: {e}")
+        try:
+            model_class = PersonalDocument if table == "personal" else BusinessDocument
+            doc = db.query(model_class).filter_by(id=doc_id).first()
+            if doc and doc.extracted_data is None:
+                doc.extracted_data = _fallback_extracted_meta(
+                    "error",
+                    "Extraction Failed",
+                    "Automated extraction encountered an error. You can review the file directly.",
+                )
+                db.commit()
+        except Exception:
+            pass
     finally:
         db.close()
 
@@ -131,49 +170,17 @@ async def upload_to_storage(file: UploadFile) -> str:
     if len(contents) > MAX_SIZE:
         raise HTTPException(status_code=413, detail="File too large. Maximum size is 10MB.")
 
-    # Content type validation
-    ALLOWED_TYPES = {
-        "application/pdf",
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "application/msword",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.ms-excel",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/zip",
-        "application/x-zip-compressed"
-    }
-    
-    kind = filetype.guess(contents)
-    sniffed_mime = kind.mime if kind else None
-    
     ext = os.path.splitext(file.filename or "file")[1].lower()
-    
-    # Fallback for legacy .doc, .xls, and inconsistent .docx/.xlsx sniffing (which are just zip files)
-    if sniffed_mime is None or sniffed_mime in ["application/zip", "application/x-zip-compressed"]:
-        if ext in [".doc", ".docx", ".xls", ".xlsx", ".zip"] and file.content_type in ALLOWED_TYPES:
-            sniffed_mime = file.content_type
-
-    if sniffed_mime not in ALLOWED_TYPES:
+    ALLOWED_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".zip"}
+    if ext not in ALLOWED_EXTS:
         raise HTTPException(
             status_code=400,
-            detail=f"File type not allowed or could not be verified. Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX, XLS, XLSX."
+            detail="File extension not allowed. Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX, XLS, XLSX, ZIP.",
         )
 
-    MIME_TO_EXT = {
-        "application/pdf": ".pdf",
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-        "application/msword": ".doc",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-        "application/vnd.ms-excel": ".xls",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
-        "application/zip": ".zip",
-        "application/x-zip-compressed": ".zip",
-    }
-    
+    kind = filetype.guess(contents)
+    sniffed_mime = kind.mime if kind else None
+
     SAFE_EXT_BY_MIME = {
         "application/pdf": {".pdf"},
         "image/jpeg": {".jpg", ".jpeg"},
@@ -187,10 +194,32 @@ async def upload_to_storage(file: UploadFile) -> str:
         "application/x-zip-compressed": {".zip"},
     }
 
-    safe_ext = MIME_TO_EXT.get(sniffed_mime, ".bin")
-    if ext in SAFE_EXT_BY_MIME.get(sniffed_mime, set()):
-        safe_ext = ext
+    verified_mime = None
+    if sniffed_mime in SAFE_EXT_BY_MIME and ext in SAFE_EXT_BY_MIME[sniffed_mime]:
+        verified_mime = sniffed_mime
+    elif ext in (".docx", ".xlsx"):
+        # OOXML documents are ZIP containers — inspect internal XML entries rather than trusting client Content-Type
+        try:
+            with zipfile.ZipFile(io.BytesIO(contents)) as zf:
+                names = set(zf.namelist())
+                if ext == ".docx" and "[Content_Types].xml" in names and any(n.startswith("word/") for n in names):
+                    verified_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                elif ext == ".xlsx" and "[Content_Types].xml" in names and any(n.startswith("xl/") for n in names):
+                    verified_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        except zipfile.BadZipFile:
+            verified_mime = None
+    elif ext in (".doc", ".xls"):
+        # Legacy Office OLE2 compound binary header
+        if contents.startswith(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"):
+            verified_mime = "application/msword" if ext == ".doc" else "application/vnd.ms-excel"
 
+    if not verified_mime:
+        raise HTTPException(
+            status_code=400,
+            detail="File type could not be verified from contents. Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX, XLS, XLSX, ZIP.",
+        )
+
+    safe_ext = ext
     object_key = f"{uuid.uuid4().hex}{safe_ext}"
     file_path = UPLOAD_DIR / object_key
 
@@ -215,33 +244,40 @@ def delete_from_storage(storage_key: str):
     except Exception as e:
         logger.warning(f"Storage delete failed for {storage_key}: {e}")
 
-def get_presigned_url(storage_key: str) -> str:
-    """Return an authenticated URL containing a short-lived JWT for viewing the file."""
+PREVIEWABLE_INLINE_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
+
+
+def get_presigned_url(storage_key: str, inline: bool = False) -> str:
+    """Return an authenticated URL containing a short-lived JWT for viewing/downloading the file."""
     if storage_key.startswith("uploads/"):
         storage_key = storage_key.split("uploads/")[1]
-        
+
     expire = datetime.utcnow() + timedelta(minutes=5)
     payload = {
         "sub": storage_key,
         "type": "file_access",
+        "inline": bool(inline),
         "exp": expire,
     }
     token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-    return f"/api/upload/file/{storage_key}?token={token}"
+    suffix = "&inline=true" if inline else ""
+    return f"/api/upload/file/{storage_key}?token={token}{suffix}"
+
 
 @router.get("/file/{storage_key}")
-def stream_file(storage_key: str, token: str = Query(...)):
+def stream_file(storage_key: str, token: str = Query(...), inline: bool = Query(False)):
     """Stream file securely using short-lived JWT token."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         token_key = payload.get("sub")
         if token_key != storage_key or payload.get("type") != "file_access":
             raise HTTPException(status_code=403, detail="Token mismatch or invalid type")
+        token_inline = bool(payload.get("inline", False))
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
     file_path = (UPLOAD_DIR / storage_key).resolve()
-    
+
     # Path traversal protection
     if not str(file_path).startswith(str(UPLOAD_DIR.resolve()) + os.sep):
         raise HTTPException(status_code=400, detail="Invalid file key")
@@ -249,11 +285,16 @@ def stream_file(storage_key: str, token: str = Query(...)):
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
 
+    ext = file_path.suffix.lower()
+    want_inline = (inline or token_inline) and (ext in PREVIEWABLE_INLINE_EXTS)
+    disposition = "inline" if want_inline else "attachment"
+    guessed_type, _ = mimetypes.guess_type(str(file_path))
+
     headers = {
-        "Content-Disposition": f'attachment; filename="{Path(storage_key).name}"',
+        "Content-Disposition": f'{disposition}; filename="{Path(storage_key).name}"',
         "X-Content-Type-Options": "nosniff",
     }
-    return FileResponse(file_path, headers=headers)
+    return FileResponse(file_path, media_type=guessed_type, headers=headers)
 
 
 # ─────────────────────────────────────────────
@@ -263,31 +304,34 @@ def stream_file(storage_key: str, token: str = Query(...)):
 @router.get("/view-url")
 def get_view_url(
     key: str,
+    inline: bool = Query(True),
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Return a presigned URL. Verifies the requesting user owns the document."""
+    """Return a presigned URL. Enforces ownership and admin client-assignment scoping."""
     if not key:
         raise HTTPException(status_code=400, detail="key is required")
 
     # Existence check — ensure the document actually exists in the DB first
     doc = (
-        db.query(PersonalDocument).filter(PersonalDocument.storage_key == key).first() or
-        db.query(BusinessDocument).filter(BusinessDocument.storage_key == key).first() or
-        db.query(AdminDocument).filter(AdminDocument.storage_key == key).first()
+        db.query(PersonalDocument).filter(PersonalDocument.storage_key == key, PersonalDocument.deleted_at == None).first() or
+        db.query(BusinessDocument).filter(BusinessDocument.storage_key == key, BusinessDocument.deleted_at == None).first() or
+        db.query(AdminDocument).filter(AdminDocument.storage_key == key, AdminDocument.deleted_at == None).first()
     )
 
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    # Ownership check — ensure this key belongs to the requesting user or user is admin
-    if current_user.role not in [UserRole.admin, UserRole.super_admin] and doc.user_id != current_user.id:
+    if current_user.role in [UserRole.admin, UserRole.super_admin]:
+        target_user = crud.get_user_by_id(db, doc.user_id)
+        assert_admin_can_access(current_user, target_user)
+    elif doc.user_id != current_user.id:
         logger.warning(
             f"User {current_user.id} attempted to access storage key {key} — not owned"
         )
         raise HTTPException(status_code=403, detail="Access denied")
 
-    url = get_presigned_url(key)
+    url = get_presigned_url(key, inline=inline)
     if not url:
         raise HTTPException(status_code=500, detail="Could not generate view URL")
     return {"url": url}
@@ -355,13 +399,15 @@ async def upload_admin_document(
 
 
     # Background task 2: Notify client by email
+    safe_name = html.escape(target_user.name or "Sir/Ma'am")
+    safe_label = html.escape(safe_doc_label)
     background.add_task(
         send_email,
         to=target_user.email,
         subject="New Document Uploaded",
         body=f"""
-        <p>Dear {target_user.name or "Sir/Ma'am"},</p>
-        <p>An admin has securely uploaded a new document (<strong>{doc_label}</strong>) to your account.</p>
+        <p>Dear {safe_name},</p>
+        <p>An admin has securely uploaded a new document (<strong>{safe_label}</strong>) to your account.</p>
         <p>You can view this document by logging into your portal.</p>
         <br><strong>Support Team</strong>
         """,
@@ -445,10 +491,10 @@ def delete_admin_document(
     target_user = db.query(User).filter(User.id == doc.user_id).first()
     assert_admin_can_access(current_user, target_user)
 
-    if doc.review_status == "approved":
+    if doc.review_status in ("approved", "filed"):
         raise HTTPException(
             status_code=400,
-            detail="Cannot delete an approved return. Approved documents are locked."
+            detail="Cannot delete an approved or filed return. Document is locked."
         )
 
     logger.info(f"Admin {current_user.id} deleting admin document {doc_id}")
@@ -576,20 +622,23 @@ async def upload_personal_document(
 
     crud.log_action(db, "upload_personal", user_id=current_user.id, target=f"personal_doc:{record.id}", detail=file.filename)
 
-    admins = db.query(User).filter(User.role.in_([UserRole.admin, UserRole.super_admin])).all()
+    admins = _get_recipient_admins(db, current_user)
+    safe_email = html.escape(current_user.email or "")
+    safe_filename = html.escape(file.filename or "")
+    safe_doc_type = html.escape(doc_type or "")
     for admin in admins:
         background.add_task(
             send_email,
             to=admin.email,
             subject="New Personal Document Uploaded",
-            body=f"<p><strong>{current_user.email}</strong> uploaded a personal document: <strong>{file.filename}</strong> ({doc_type}).</p>",
+            body=f"<p><strong>{safe_email}</strong> uploaded a personal document: <strong>{safe_filename}</strong> ({safe_doc_type}).</p>",
         )
     
     background.add_task(
         send_email,
         to=current_user.email,
         subject="Personal Document Upload Confirmation",
-        body=f"<p>We have successfully received your personal document: <strong>{file.filename}</strong> ({doc_type}).</p>",
+        body=f"<p>We have successfully received your personal document: <strong>{safe_filename}</strong> ({safe_doc_type}).</p>",
     )
     background.add_task(
         process_ai_extraction,
@@ -619,11 +668,18 @@ def delete_personal_document(
         .filter(
             PersonalDocument.id == doc_id,
             PersonalDocument.user_id == current_user.id,
+            PersonalDocument.deleted_at == None,
         )
         .first()
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+
+    if doc.review_status in ("approved", "filed"):
+        raise HTTPException(
+            status_code=403,
+            detail="Approved or filed documents are locked and cannot be deleted.",
+        )
 
     logger.info(f"User {current_user.id} deleting personal document {doc_id} (soft delete)")
     # Soft delete (Option B): Keep file in storage, only mark as deleted in DB
@@ -749,20 +805,23 @@ async def upload_business_document(
 
     crud.log_action(db, "upload_business", user_id=current_user.id, target=f"business_doc:{record.id}", detail=file.filename)
 
-    admins = db.query(User).filter(User.role.in_([UserRole.admin, UserRole.super_admin])).all()
+    admins = _get_recipient_admins(db, current_user)
+    safe_email = html.escape(current_user.email or "")
+    safe_filename = html.escape(file.filename or "")
+    safe_doc_type = html.escape(doc_type or "")
     for admin in admins:
         background.add_task(
             send_email,
             to=admin.email,
             subject="New Business Document Uploaded",
-            body=f"<p><strong>{current_user.email}</strong> uploaded a business document: <strong>{file.filename}</strong> ({doc_type}).</p>",
+            body=f"<p><strong>{safe_email}</strong> uploaded a business document: <strong>{safe_filename}</strong> ({safe_doc_type}).</p>",
         )
         
     background.add_task(
         send_email,
         to=current_user.email,
         subject="Business Document Upload Confirmation",
-        body=f"<p>We have successfully received your business document: <strong>{file.filename}</strong> ({doc_type}).</p>",
+        body=f"<p>We have successfully received your business document: <strong>{safe_filename}</strong> ({safe_doc_type}).</p>",
     )
     background.add_task(
         process_ai_extraction,
@@ -786,11 +845,19 @@ def delete_business_document(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    doc = db.query(BusinessDocument).filter_by(id=doc_id).first()
+    doc = db.query(BusinessDocument).filter(
+        BusinessDocument.id == doc_id,
+        BusinessDocument.deleted_at == None,
+    ).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     if doc.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
+    if doc.review_status in ("approved", "filed"):
+        raise HTTPException(
+            status_code=403,
+            detail="Approved or filed documents are locked and cannot be deleted.",
+        )
 
     logger.info(f"User {current_user.id} deleting business document {doc_id} (soft delete)")
     # Soft delete (Option B): Keep file in storage, only mark as deleted in DB
@@ -853,14 +920,17 @@ async def set_personal_review_status(
     if payload.status == "rejected" and prev_status != "rejected":
         owner = db.query(User).filter_by(id=doc.user_id).first()
         if owner:
-            note_html = f"<p><strong>Reason:</strong> {payload.note}</p>" if payload.note else ""
+            safe_note = html.escape(payload.note) if payload.note else ""
+            note_html = f"<p><strong>Reason:</strong> {safe_note}</p>" if safe_note else ""
+            safe_owner_name = html.escape(owner.name or "Client")
+            safe_filename = html.escape(doc.filename or "")
             background.add_task(
                 send_email,
                 to=owner.email,
                 subject="Action Required: Document Rejected",
                 body=f"""
-                <p>Dear {owner.name or 'Client'},</p>
-                <p>Your personal document <strong>{doc.filename}</strong> (Tax Year {doc.tax_year}) has been <strong style='color:#c0392b;'>rejected</strong> by our team.</p>
+                <p>Dear {safe_owner_name},</p>
+                <p>Your personal document <strong>{safe_filename}</strong> (Tax Year {doc.tax_year}) has been <strong style='color:#c0392b;'>rejected</strong> by our team.</p>
                 {note_html}
                 <p>Please log in to your dashboard, review the reason, and re-upload a corrected document.</p>
                 <p><a href='{FRONTEND_URL}/upload-personal' style='color:#0077c8;font-weight:600;'>Re-upload Personal Documents →</a></p>
@@ -920,14 +990,17 @@ async def set_business_review_status(
     if payload.status == "rejected" and prev_status != "rejected":
         owner = db.query(User).filter_by(id=doc.user_id).first()
         if owner:
-            note_html = f"<p><strong>Reason:</strong> {payload.note}</p>" if payload.note else ""
+            safe_note = html.escape(payload.note) if payload.note else ""
+            note_html = f"<p><strong>Reason:</strong> {safe_note}</p>" if safe_note else ""
+            safe_owner_name = html.escape(owner.name or "Client")
+            safe_filename = html.escape(doc.filename or "")
             background.add_task(
                 send_email,
                 to=owner.email,
                 subject="Action Required: Document Rejected",
                 body=f"""
-                <p>Dear {owner.name or 'Client'},</p>
-                <p>Your business document <strong>{doc.filename}</strong> (Tax Year {doc.tax_year}) has been <strong style='color:#c0392b;'>rejected</strong> by our team.</p>
+                <p>Dear {safe_owner_name},</p>
+                <p>Your business document <strong>{safe_filename}</strong> (Tax Year {doc.tax_year}) has been <strong style='color:#c0392b;'>rejected</strong> by our team.</p>
                 {note_html}
                 <p>Please log in to your dashboard, review the reason, and re-upload a corrected document.</p>
                 <p><a href='{FRONTEND_URL}/upload-business' style='color:#0077c8;font-weight:600;'>Re-upload Business Documents →</a></p>
@@ -1216,26 +1289,30 @@ async def notify_upload_complete(
     count       = payload.file_count
     category    = payload.doc_category
 
+    safe_user_name = html.escape(current_user.name or "Sir/Ma'am")
+    safe_category = html.escape(category.lower())
+    safe_user_email = html.escape(current_user.email or "")
+
     background.add_task(
         send_email,
         to=current_user.email,
         subject=f"{category} Documents Uploaded",
         body=f"""
-        <p>Dear {current_user.name or "Sir/Ma'am"},</p>
-        <p>We received <strong>{count}</strong> {category.lower()}
+        <p>Dear {safe_user_name},</p>
+        <p>We received <strong>{count}</strong> {safe_category}
            document{"s" if count != 1 else ""} from you.</p>
         <p>Our team will review {"them" if count != 1 else "it"} and update you shortly.</p>
         <br><strong>Support Team</strong>
         """,
     )
-    admins = db.query(User).filter(User.role.in_([UserRole.admin, UserRole.super_admin])).all()
+    admins = _get_recipient_admins(db, current_user)
     for admin in admins:
         background.add_task(
             send_email,
             to=admin.email,
             subject=f"New {category} Upload",
-            body=f"<p><strong>{current_user.email}</strong> uploaded "
-                 f"{count} {category.lower()} document{'s' if count != 1 else ''}.</p>",
+            body=f"<p><strong>{safe_user_email}</strong> uploaded "
+                 f"{count} {safe_category} document{'s' if count != 1 else ''}.</p>",
         )
     return {"status": "notified"}
 
@@ -1250,18 +1327,21 @@ async def notify_personal_approval(
     payload: NotifyApprovalRequest,
     background: BackgroundTasks,
     db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
     _=Depends(require_admin),
 ):
     user = db.query(User).filter(User.id == payload.user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    
+    assert_admin_can_access(current_user, user)
+
+    safe_name = html.escape(user.name or "Sir/Ma'am")
     background.add_task(
         send_email,
         to=user.email,
         subject="Personal Documents Approved",
         body=f"""
-        <p>Dear {user.name or "Sir/Ma'am"},</p>
+        <p>Dear {safe_name},</p>
         <p>Your personal documents have been successfully reviewed and approved.</p>
         <br><strong>Support Team</strong>
         """,
@@ -1273,18 +1353,21 @@ async def notify_business_approval(
     payload: NotifyApprovalRequest,
     background: BackgroundTasks,
     db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
     _=Depends(require_admin),
 ):
     user = db.query(User).filter(User.id == payload.user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    
+    assert_admin_can_access(current_user, user)
+
+    safe_name = html.escape(user.name or "Sir/Ma'am")
     background.add_task(
         send_email,
         to=user.email,
         subject="Business Documents Approved",
         body=f"""
-        <p>Dear {user.name or "Sir/Ma'am"},</p>
+        <p>Dear {safe_name},</p>
         <p>Your business documents have been successfully reviewed and approved.</p>
         <br><strong>Support Team</strong>
         """,
@@ -1510,11 +1593,7 @@ def export_user_documents_zip(
     _=Depends(require_admin),
 ):
     target_user = db.query(User).filter(User.id == user_id).first()
-    if not target_user:
-        raise HTTPException(status_code=404, detail="Target user not found")
-
-    if current_user.role == UserRole.admin and target_user.role != UserRole.user:
-        raise HTTPException(status_code=403, detail="Admins can only export documents for regular user accounts")
+    assert_admin_can_access(current_user, target_user)
 
     pq = db.query(PersonalDocument).filter(
         PersonalDocument.user_id == user_id, PersonalDocument.deleted_at == None

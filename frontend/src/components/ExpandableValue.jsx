@@ -4,35 +4,25 @@ export default function ExpandableValue({ value, isArray }) {
   const [expanded, setExpanded] = useState(false);
 
   if (isArray) {
-    if (!value || value.length === 0) return <span>—</span>;
-    
+    if (!value || value.length === 0) return <span className="text-slate-400">—</span>;
+
     const showToggle = value.length > 3;
     const itemsToShow = expanded ? value : value.slice(0, 3);
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-        <ul style={{ margin: '4px 0 0 16px', padding: 0, fontWeight: 600, color: 'var(--navy)' }}>
+      <div className="flex flex-col w-full">
+        <ul className="mt-1 ml-4 list-disc space-y-1 text-xs font-medium text-[#0B1320]">
           {itemsToShow.map((item, idx) => (
-            <li key={idx} style={{ marginBottom: '4px', lineHeight: '1.4' }}>{item}</li>
+            <li key={idx} className="leading-relaxed">
+              {item}
+            </li>
           ))}
         </ul>
         {showToggle && (
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={() => setExpanded(!expanded)}
-            style={{ 
-              background: 'none', 
-              border: 'none', 
-              color: 'var(--emerald)', 
-              fontSize: '12px', 
-              fontWeight: 600, 
-              padding: '4px 0', 
-              marginTop: '4px',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignSelf: 'flex-start',
-              gap: '4px'
-            }}
+            className="self-start mt-1 text-xs font-semibold text-[#0D7A63] hover:text-[#09614E] cursor-pointer"
           >
             {expanded ? 'Show Less' : `+ ${value.length - 3} More`}
           </button>
@@ -41,32 +31,27 @@ export default function ExpandableValue({ value, isArray }) {
     );
   }
 
-  const text = value !== null && value !== undefined ? String(value) : "—";
+  const text = value !== null && value !== undefined ? String(value) : '—';
   const maxLength = 400;
   const isLong = text.length > maxLength;
 
   if (!isLong) {
-    return <span style={{ color: 'var(--navy)', fontWeight: 600, lineHeight: '1.4', display: 'block', marginTop: '2px' }}>{text}</span>;
+    return (
+      <span className="block mt-0.5 text-xs font-medium text-[#0B1320] leading-relaxed">
+        {text}
+      </span>
+    );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', marginTop: '2px', width: '100%' }}>
-      <span style={{ color: 'var(--navy)', fontWeight: 600, lineHeight: '1.4' }}>
+    <div className="flex flex-col mt-0.5 w-full">
+      <span className="text-xs font-medium text-[#0B1320] leading-relaxed">
         {expanded ? text : `${text.slice(0, maxLength)}...`}
       </span>
-      <button 
-        type="button" 
+      <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
-        style={{ 
-          background: 'none', 
-          border: 'none', 
-          color: 'var(--emerald)', 
-          fontSize: '12px', 
-          fontWeight: 600, 
-          padding: '4px 0', 
-          cursor: 'pointer',
-          marginTop: '2px'
-        }}
+        className="self-start mt-1 text-xs font-semibold text-[#0D7A63] hover:text-[#09614E] cursor-pointer"
       >
         {expanded ? 'Read Less' : 'Read More'}
       </button>

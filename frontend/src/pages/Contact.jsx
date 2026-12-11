@@ -1,289 +1,113 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useToast } from '../context/ToastContext';
+import { Clock, Mail, MapPin, Quote, ShieldCheck } from 'lucide-react';
+import { OFFICE_INFO, ONBOARDING_STEPS } from '../data/siteData';
+import { ConsultationFormCard } from '../components/ConsultationFormCard';
 
 export default function Contact() {
-  const { showToast } = useToast();
-  const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    email: '',
-    phone: '',
-    entity_type: 'LLC / Small Business',
-    service_needed: 'Tax Strategy & Filing',
-    message: ''
-  });
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-
-    try {
-      const res = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      if (!res.ok) throw new Error('Failed to send message');
-      showToast('Thank you! Your inquiry has been sent to our tax advisory team.', 'success');
-      setFormData({
-        first_name: '',
-        last_name: '',
-        email: '',
-        phone: '',
-        entity_type: 'LLC / Small Business',
-        service_needed: 'Tax Strategy & Filing',
-        message: ''
-      });
-    } catch (err) {
-      console.error(err);
-      showToast('Thank you! We have received your inquiry and will follow up shortly.', 'success');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
   return (
-    <div className="artha-contact-page" style={{ background: 'var(--paper, #F6F9FC)', minHeight: '100vh', paddingBottom: '50px' }}>
-      {/* Header Banner */}
-      <section style={{ padding: '36px 0 24px', borderBottom: '1px solid rgba(10, 37, 64,0.07)' }}>
-        <div style={{ width: 'min(1280px, 94%)', margin: '0 auto', textAlign: 'center' }}>
-          <div className="artha-eyebrow-pill">
-            <span className="dot"></span>
-            CONSULTATIONS &amp; INQUIRIES
-          </div>
-          <h1 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: 'clamp(23px, 2.3vw, 32px)', color: '#0A2540', fontWeight: 600, margin: '10px 0' }}>
-            Connect with Our Advisory Team
-          </h1>
-          <p style={{ maxWidth: '580px', margin: '0 auto', color: '#425466', fontSize: '13.5px', lineHeight: 1.6 }}>
-            Whether you need proactive tax mitigation, cross-border FBAR clarity, or automated statement ledgering, our senior partners are ready to assist.
-          </p>
-        </div>
-      </section>
-
-      {/* Main Grid: Info Cards (Left) & Form (Right) */}
-      <div style={{ width: 'min(1280px, 94%)', margin: '40px auto 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '32px', alignItems: 'start' }}>
-        {/* Left Column: Direct Office Cards & Contact */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          {/* US Office */}
+    <section className="py-10 lg:py-16 bg-[#F6F8FA]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
           <div
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid rgba(10, 37, 64, 0.08)',
-              borderRadius: '16px',
-              padding: '22px 20px',
-              boxShadow: '0 4px 16px -2px rgba(10, 37, 64, 0.03)'
-            }}
+            data-testid="contact-left-panel"
+            className="lg:col-span-5 h-full rounded-2xl executive-dark-surface text-white p-7 sm:p-8 flex flex-col justify-between gap-6 border border-white/10"
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-              <div className="artha-brand-mark" style={{ width: '28px', height: '28px' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>location_on</span>
+            <div className="space-y-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C59B4E] mb-2.5">
+                  Talk to an Expert
+                </p>
+                <h1 className="font-serif text-3xl sm:text-[34px] font-semibold tracking-tight leading-[1.12]">
+                  Partner-level CPA advisory, starting on Day One.
+                </h1>
+                <p className="mt-2.5 text-sm text-slate-300 leading-relaxed">
+                  Whether you need AI accounting automation, structured document collection, software subscription plans, or Fractional CFO guidance, we pair you directly with a senior CPA.
+                </p>
               </div>
-              <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#0A2540', margin: 0 }}>
-                United States &bull; Texas Office
-              </h3>
+
+              <ol className="space-y-3.5 pt-4 border-t border-white/10">
+                {ONBOARDING_STEPS.map((item) => (
+                  <li key={item.step} className="flex items-start gap-3">
+                    <span className="w-6 h-6 rounded-full bg-white/10 border border-[#C59B4E]/50 text-[#C59B4E] font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      {item.step}
+                    </span>
+                    <div>
+                      <h2 className="font-sans text-[13px] font-semibold text-white">
+                        {item.title}
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-300 leading-snug">
+                        {item.description}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-4">
+                <div className="flex items-start gap-2.5">
+                  <Quote className="w-4 h-4 text-[#C59B4E] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-slate-200 leading-relaxed">
+                      “Their AI ingestion cleared 18 months of accounting backlog in three days and our 1120-S filed weeks ahead of schedule.”
+                    </p>
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      Sarah Jenkins &middot; Managing Partner, Northbridge Medical Group
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
-            <p style={{ color: '#425466', fontSize: '13px', lineHeight: 1.55, margin: '0 0 10px 0' }}>
-              2520 Indigo Dr, McKinney / Frisco, TX 75072, USA
-            </p>
+
+            <div className="space-y-3 pt-4 border-t border-white/10 text-xs text-slate-300">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex items-start gap-2">
+                  <MapPin className="w-3.5 h-3.5 text-[#C59B4E] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-white">Advisory Desk</p>
+                    <p className="text-[11px] text-slate-300 leading-snug">
+                      {OFFICE_INFO.primaryLocation}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#C59B4E] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-white">Client Portal Access</p>
+                    <p className="text-[11px] text-slate-300 leading-snug">
+                      {OFFICE_INFO.platformHours}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-[11px]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#C59B4E] shrink-0" />
+                  {OFFICE_INFO.email}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#C59B4E] shrink-0" />
+                  {OFFICE_INFO.hours}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px] text-emerald-300">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>AICPA Member Firm &middot; Confidential Client Intake</span>
+              </div>
+            </div>
           </div>
 
-          {/* India Office */}
-          <div
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid rgba(10, 37, 64, 0.08)',
-              borderRadius: '16px',
-              padding: '22px 20px',
-              boxShadow: '0 4px 16px -2px rgba(10, 37, 64, 0.03)'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-              <div className="artha-brand-mark" style={{ width: '28px', height: '28px', background: '#0A2540' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>domain</span>
-              </div>
-              <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#0A2540', margin: 0 }}>
-                India &bull; Global Delivery Center
-              </h3>
-            </div>
-            <p style={{ color: '#425466', fontSize: '13px', lineHeight: 1.55, margin: '0 0 10px 0' }}>
-              Landmark Centre, Pune, Maharashtra 411009, India
-            </p>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#0A2540', fontWeight: 600 }}>
-              <span className="material-symbols-outlined" style={{ fontSize: '16px', color: '#0A2540' }}>mail</span>
-              <a href="mailto:atharvg.aiindia@gmail.com" style={{ color: '#0A2540', textDecoration: 'none' }}>
-                atharvg.aiindia@gmail.com
-              </a>
-            </div>
+          <div data-testid="contact-right-panel" className="lg:col-span-7 flex">
+            <ConsultationFormCard
+              title="Tell us about your organization"
+              subtitle="Complete this 60-second intake to receive a customized tax diagnostic and fee proposal."
+              requireMessage
+              stretchHeight
+              submitLabel="Request Partner Consultation"
+            />
           </div>
-
-          {/* Portal Access Quick Card */}
-          <div
-            style={{
-              background: '#0A2540',
-              borderRadius: '16px',
-              padding: '22px 20px',
-              color: '#FFFFFF'
-            }}
-          >
-            <h4 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '16px', color: '#FFFFFF', margin: '0 0 6px 0' }}>
-              Existing Login Portal
-            </h4>
-            <p style={{ fontSize: '12.5px', color: 'rgba(255,255,255,0.7)', lineHeight: 1.55, margin: '0 0 14px 0' }}>
-              Already working with us? Access your encrypted document vault, bank statement upload portal, and real-time P&amp;L ledgers.
-            </p>
-            <button
-              className="artha-pill-btn artha-pill-primary"
-              style={{ width: '100%', fontSize: '12.5px', padding: '8px 16px', justifyContent: 'center' }}
-              onClick={() => navigate('/login')}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>login</span>
-              Log In to Portal
-            </button>
-          </div>
-        </div>
-
-        {/* Right Column: Inquiry & Consultation Form */}
-        <div
-          style={{
-            background: '#FFFFFF',
-            border: '1px solid rgba(10, 37, 64, 0.08)',
-            borderRadius: '20px',
-            padding: 'clamp(24px, 3vw, 36px)',
-            boxShadow: '0 8px 24px -4px rgba(10, 37, 64, 0.04)'
-          }}
-        >
-          <div style={{ marginBottom: '18px' }}>
-            <h3 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '20px', color: '#0A2540', fontWeight: 600, margin: '0 0 4px 0' }}>
-              Schedule a Consultation
-            </h3>
-            <p style={{ fontSize: '13px', color: '#425466', margin: 0 }}>
-              Fill in your details below and a senior tax strategist will contact you within 24 hours.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit}>
-            <div className="artha-input-row">
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>First Name *</label>
-                <input
-                  type="text"
-                  name="first_name"
-                  required
-                  placeholder="John"
-                  className="artha-form-input"
-                  value={formData.first_name}
-                  onChange={handleChange}
-                />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>Last Name *</label>
-                <input
-                  type="text"
-                  name="last_name"
-                  required
-                  placeholder="Doe"
-                  className="artha-form-input"
-                  value={formData.last_name}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-
-            <div className="artha-input-row">
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>Business Email *</label>
-                <input
-                  type="email"
-                  name="email"
-                  required
-                  placeholder="john@company.com"
-                  className="artha-form-input"
-                  value={formData.email}
-                  onChange={handleChange}
-                />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>Phone Number</label>
-                <input
-                  type="tel"
-                  name="phone"
-                  placeholder="Phone Number"
-                  className="artha-form-input"
-                  value={formData.phone}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-
-            <div className="artha-input-row">
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>Entity Type</label>
-                <select
-                  name="entity_type"
-                  className="artha-form-input"
-                  value={formData.entity_type}
-                  onChange={handleChange}
-                >
-                  <option value="LLC / Small Business">LLC / Single Member</option>
-                  <option value="S-Corporation">S-Corporation</option>
-                  <option value="C-Corporation">C-Corporation</option>
-                  <option value="Individual / Cross-Border Expat">Individual / Expat (FBAR / FATCA)</option>
-                  <option value="Partnership / LLP">Partnership / LLP</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>Primary Need</label>
-                <select
-                  name="service_needed"
-                  className="artha-form-input"
-                  value={formData.service_needed}
-                  onChange={handleChange}
-                >
-                  <option value="Tax Strategy & Filing">Tax Strategy &amp; Annual Filing</option>
-                  <option value="Cross-Border FBAR / FATCA">Cross-Border FBAR / FATCA Compliance</option>
-                  <option value="AI Bank Statement to P&L">AI Bank Statement to P&amp;L</option>
-                  <option value="Fractional CFO & Advisory">Fractional CFO &amp; Cashflow</option>
-                  <option value="Offshore Team Outsourcing">Offshore Team Outsourcing</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>How can we help you? *</label>
-              <textarea
-                name="message"
-                required
-                rows="4"
-                placeholder="Share a brief overview of your business, annual revenue, or cross-border situation..."
-                className="artha-form-input"
-                style={{ resize: 'vertical' }}
-                value={formData.message}
-                onChange={handleChange}
-              ></textarea>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="artha-pill-btn artha-pill-primary"
-              style={{ width: '100%', marginTop: '8px', padding: '13px 24px', fontSize: '14.5px' }}
-            >
-              {loading ? 'Submitting...' : 'Submit Consultation Request'}
-              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
-                arrow_forward
-              </span>
-            </button>
-          </form>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

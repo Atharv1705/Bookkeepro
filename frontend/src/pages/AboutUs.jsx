@@ -1,201 +1,188 @@
 import { useNavigate } from 'react-router-dom';
+import { ArrowRight, Layers, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ABOUT_CREDENTIAL_CARDS,
+  ABOUT_TIMELINE,
+  HERITAGE_METRICS,
+  OFFICE_INFO,
+  SITE_IMAGES,
+} from '../data/siteData';
 
 export default function AboutUs() {
   const navigate = useNavigate();
 
-  const milestones = [
-    {
-      year: '1998',
-      title: 'Foundations of Accounting & Statutory Compliance',
-      image: '/images/about-us-block-1.webp',
-      desc: 'Our journey began as a Chartered Accountant practice built on strict principles of accounting integrity, statutory accuracy, and enduring client partnerships. Over two decades, we served hundreds of businesses through complex regulatory evolutions.'
-    },
-    {
-      year: '2018',
-      title: 'Institutional Scale & Cloud Modernization',
-      image: '/images/services-2.webp',
-      desc: 'Responding to rising demand for structured financial outsourcing, we expanded operations into Pune and Mumbai. We transitioned traditional accounting into scalable, cloud-first workflows leveraging QuickBooks, Xero, and structured standard operating procedures.'
-    },
-    {
-      year: '2023',
-      title: 'Dual US-India Cross-Border Expansion',
-      image: '/images/young-business-people-using-computer-in-office.webp',
-      desc: 'To support global founders, expat families, and multinational firms, we established our US presence in McKinney and Frisco, Texas. We engineered specialized advisory for international tax treaties, FBAR/FATCA filings, and dual-entity tax minimization.'
-    },
-    {
-      year: 'Today',
-      title: 'AI-Enabled Precision & Executive Advisory',
-      image: '/images/services-block-3.webp',
-      desc: 'We combine seasoned CPA and Chartered Accountant leadership with proprietary AI statement ingestion, transforming raw bank statements into reconciled, audit-ready financial statements in minutes while delivering strategic fractional CFO advisory.'
-    }
-  ];
-
-  const credentials = [
-    { title: '27+ Years of Practice', desc: 'Over a quarter-century of proven financial, audit, and tax compliance leadership.' },
-    { title: 'Dual US & India Hubs', desc: 'Seamless cross-border coordination across Texas (US) and Pune (India).' },
-    { title: 'AICPA Member Firm', desc: 'Adhering to the highest professional, ethical, and accounting industry benchmarks.' },
-    { title: 'SOC-2 Aligned Security', desc: '256-bit encrypted document portals protecting your sensitive financial data.' }
-  ];
-
   return (
-    <div className="artha-about-page" style={{ background: 'var(--paper, #F6F9FC)', minHeight: '100vh', paddingBottom: '50px' }}>
-      {/* Header Banner */}
-      <section style={{ padding: '36px 0 24px', borderBottom: '1px solid rgba(10, 37, 64,0.07)' }}>
-        <div style={{ width: 'min(1280px, 94%)', margin: '0 auto', textAlign: 'center' }}>
-          <div className="artha-eyebrow-pill">
-            <span className="dot"></span>
-            OUR FIRM &amp; HERITAGE
+    <div>
+      <section className="executive-dark-surface text-white py-16 lg:py-22 border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
+            <div className="lg:col-span-8">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C59B4E] mb-3">
+                Our Firm &middot; Established 1998
+              </p>
+              <h1 className="font-serif text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.1]">
+                Twenty-seven years of accounting rigor, rebuilt with AI automation.
+              </h1>
+              <p className="mt-4 text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
+                ABC CPA &amp; Advisory unites licensed CPA guidance with a structured Client Management Portal, automated statement workflows, and Fractional CFO services.
+              </p>
+            </div>
+            <div className="lg:col-span-4 grid grid-cols-2 gap-4">
+              {HERITAGE_METRICS.map((metric) => (
+                <div
+                  key={metric.label}
+                  className="rounded-lg bg-white/6 border border-white/12 p-4"
+                >
+                  <p className="font-mono tabular-nums text-2xl font-bold text-white">
+                    {metric.value}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-300">{metric.label}</p>
+                </div>
+              ))}
+            </div>
           </div>
-          <h1 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: 'clamp(23px, 2.3vw, 32px)', color: '#0A2540', fontWeight: 600, margin: '10px 0' }}>
-            Rooted in Precision. Built for Global Scale.
-          </h1>
-          <p style={{ maxWidth: '580px', margin: '0 auto', color: '#425466', fontSize: '13.5px', lineHeight: 1.6 }}>
-            For over 27 years, we have guided founders, growing businesses, and international families through complex tax codes, compliance mandates, and financial transformations.
-          </p>
         </div>
       </section>
 
-      {/* Main Heritage Card with Real Image */}
-      <div className="reveal" style={{ width: 'min(1280px, 94%)', margin: '40px auto 0' }}>
-        <div
-          style={{
-            background: '#FFFFFF',
-            border: '1px solid rgba(10, 37, 64, 0.08)',
-            borderRadius: '20px',
-            padding: 'clamp(24px, 2.8vw, 38px)',
-            boxShadow: '0 4px 20px -2px rgba(10, 37, 64, 0.04)',
-            display: 'grid',
-            gridTemplateColumns: '1.1fr 0.9fr',
-            gap: '36px',
-            alignItems: 'center'
-          }}
-        >
-          <div>
-            <span className="artha-service-pill-tag">WHO WE ARE</span>
-            <h2 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: 'clamp(19px, 2vw, 25px)', color: '#0A2540', fontWeight: 600, margin: '8px 0 12px' }}>
-              Your proactive partner in financial strategy
-            </h2>
-            <p style={{ color: '#425466', fontSize: '13.5px', lineHeight: 1.6, marginBottom: '12px' }}>
-              Accounting shouldn&apos;t be an afterthought relegated to tax season. At ABC CPA &amp; Advisory, we act as an extension of your leadership team &mdash; analyzing entity efficiency, identifying immediate deductions, and untangling multi-jurisdiction liabilities before deals close.
-            </p>
-            <p style={{ color: '#425466', fontSize: '13.5px', lineHeight: 1.6, marginBottom: '20px' }}>
-              With dedicated offices in Texas and India, our dual operating model delivers round-the-clock responsiveness, strict quality controls, and unmatched cross-border tax expertise.
-            </p>
-
-            <button className="artha-pill-btn artha-pill-primary" onClick={() => navigate('/contact')}>
-              Schedule a Consultation
-              <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>
-                arrow_forward
-              </span>
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ position: 'relative', width: '100%', height: '220px', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 6px 20px rgba(10, 37, 64,0.08)' }}>
-              <img
-                src="/images/home-about.webp"
-                alt="Our Accounting Practice Team"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                loading="lazy"
-                width="800"
-                height="533"
-              />
-              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg, rgba(10, 37, 64, 0.12) 0%, rgba(10, 37, 64, 0.22) 100%)', pointerEvents: 'none' }} />
-            </div>
-
-            <div style={{ background: '#0A2540', borderRadius: '16px', padding: '18px 18px', color: '#FFFFFF' }}>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#3B82F6' }}>
-                CORE BELIEF
-              </span>
-              <blockquote style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '15px', fontStyle: 'italic', lineHeight: 1.4, margin: '6px 0 8px', color: '#FFFFFF' }}>
-                &ldquo;The true measure of an accounting firm is not how fast they file forms, but how much value and peace of mind they generate before the filing occurs.&rdquo;
-              </blockquote>
-              <p style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.7)', margin: 0 }}>
-                &mdash; ABC CPA &amp; Advisory Leadership Team
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Timeline Section with Visual Milestone Cards */}
-      <section className="reveal" style={{ width: 'min(1280px, 94%)', margin: '48px auto 0' }}>
-        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <div className="artha-eyebrow-pill">
-            <span className="dot"></span>
-            THE JOURNEY
-          </div>
-          <h2 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: 'clamp(20px, 2.1vw, 27px)', color: '#0A2540', fontWeight: 600 }}>
-            Twenty-Seven Years in the Making
-          </h2>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '26px' }}>
-          {milestones.map((m, idx) => (
-            <div
-              key={idx}
-              className={`reveal-delay-${(idx % 4) + 1}`}
-              style={{
-                background: '#FFFFFF',
-                border: '1px solid rgba(10, 37, 64, 0.08)',
-                borderRadius: '22px',
-                padding: '24px',
-                boxShadow: '0 2px 14px -2px rgba(10, 37, 64, 0.04)',
-                display: 'flex',
-                flexDirection: 'column',
-                transition: 'transform 0.25s ease, box-shadow 0.25s ease'
-              }}
-            >
-              <div style={{ width: '100%', height: '160px', borderRadius: '14px', overflow: 'hidden', marginBottom: '16px' }}>
+      <section className="py-16 lg:py-24 bg-[#F6F8FA]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            <div className="lg:col-span-6">
+              <div className="rounded-2xl overflow-hidden border border-slate-200/90 bg-white shadow-xs">
                 <img
-                  src={m.image}
-                  alt={m.title}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  loading="lazy"
-                  width="600"
-                  height="400"
+                  src={SITE_IMAGES.heritageTeam}
+                  alt="ABC CPA advisory and financial leadership team collaborating"
+                  className="w-full aspect-[4/3] object-cover"
                 />
               </div>
-
-              <div
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '22px',
-                  fontWeight: 600,
-                  color: '#1D4ED8',
-                  marginBottom: '6px'
-                }}
-              >
-                {m.year}
-              </div>
-              <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#0A2540', marginBottom: '10px', lineHeight: 1.3 }}>
-                {m.title}
-              </h3>
-              <p style={{ fontSize: '13.5px', color: '#425466', lineHeight: 1.6, margin: 0 }}>
-                {m.desc}
+            </div>
+            <div className="lg:col-span-6 space-y-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#0D7A63]">
+                Our Core Belief
+              </p>
+              <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0B1320] leading-[1.15]">
+                Advisory should happen continuously—not once a year in April.
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                Traditional CPA firms look backward through historical tax returns. By the time a founder discovers an inefficient entity election, missed deductions, or disorganized receipts, the fiscal year has already closed.
+              </p>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                We re-engineered the firm around live financial visibility: AI statement ingestion, structured document collection inside our Client Management Portal, and fractional CFO cadence on a predictable subscription.
               </p>
             </div>
-          ))}
+          </div>
         </div>
       </section>
 
-      {/* Trust Pillars */}
-      <section style={{ width: 'min(1280px, 94%)', margin: '48px auto 0' }}>
-        <div style={{ background: '#F6F9FC', border: '1px solid rgba(10, 37, 64, 0.08)', borderRadius: '20px', padding: '30px 24px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '28px' }}>
-            {credentials.map((c, i) => (
-              <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span className="material-symbols-outlined" style={{ color: '#1D4ED8', fontSize: '28px' }}>
-                  verified_user
-                </span>
-                <h4 style={{ fontSize: '16px', fontWeight: 600, color: '#0A2540', margin: '4px 0 0 0' }}>
-                  {c.title}
-                </h4>
-                <p style={{ fontSize: '13px', color: '#425466', margin: 0, lineHeight: 1.5 }}>
-                  {c.desc}
-                </p>
+      <section className="py-16 lg:py-24 bg-white border-y border-slate-200/90">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl mb-12">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#0D7A63] mb-3">
+              Firm Evolution
+            </p>
+            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0B1320]">
+              From traditional accounting to AI-enabled workflows &amp; CFO advisory.
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {ABOUT_TIMELINE.map((milestone) => (
+              <div
+                key={milestone.year}
+                className="rounded-2xl bg-[#F6F8FA] border border-slate-200/90 p-6 flex flex-col justify-between saas-card-hover"
+              >
+                <div>
+                  <span className="font-mono text-2xl font-bold text-[#C59B4E]">
+                    {milestone.year}
+                  </span>
+                  <h3 className="mt-3 font-sans text-base font-semibold text-[#0B1320]">
+                    {milestone.title}
+                  </h3>
+                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                    {milestone.description}
+                  </p>
+                </div>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 lg:py-24 bg-[#F6F8FA]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+            <div className="rounded-2xl executive-dark-surface text-white p-7 sm:p-8 border border-[#1E3656] saas-card-hover">
+              <div className="flex items-center gap-2.5 text-[#C59B4E] mb-4">
+                <Layers className="w-5 h-5" />
+                <span className="text-xs font-semibold uppercase tracking-[0.16em]">
+                  Practice Operations &amp; Tax Strategy
+                </span>
+              </div>
+              <h3 className="font-serif text-2xl font-semibold">CPA &amp; Fractional CFO Desk</h3>
+              <p className="mt-2 text-sm text-slate-300 leading-relaxed">
+                Partner-led tax planning, corporate &amp; individual filings (1040, 1120, 1120-S, 1065), standardized month-end closes, and rolling cash-flow forecasting.
+              </p>
+              <p className="mt-5 pt-4 border-t border-white/10 text-xs font-mono text-slate-400">
+                {OFFICE_INFO.primaryLocation}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-white text-[#0B1320] p-7 sm:p-8 border border-slate-200/90 saas-card-hover">
+              <div className="flex items-center gap-2.5 text-[#0D7A63] mb-4">
+                <Sparkles className="w-5 h-5" />
+                <span className="text-xs font-semibold uppercase tracking-[0.16em]">
+                  Client Platform &amp; Automation
+                </span>
+              </div>
+              <h3 className="font-serif text-2xl font-semibold">Portal &amp; Software Subscriptions</h3>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                Guided client document collection, AI OCR statement-to-P&amp;L extraction, real-time review tracking, and predictable monthly software plans.
+              </p>
+              <p className="mt-5 pt-4 border-t border-slate-200 text-xs font-mono text-slate-500">
+                {OFFICE_INFO.platformHours}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {ABOUT_CREDENTIAL_CARDS.map((card) => (
+              <div
+                key={card.title}
+                className="rounded-2xl bg-white border border-slate-200/90 p-6 saas-card-hover"
+              >
+                <ShieldCheck className="w-5 h-5 text-[#0D7A63] mb-3" />
+                <h3 className="font-sans text-base font-semibold text-[#0B1320]">{card.title}</h3>
+                <p className="mt-2 text-sm text-slate-600 leading-relaxed">{card.description}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-6 pt-8 border-t border-slate-200">
+            <div>
+              <h2 className="font-serif text-2xl font-semibold text-[#0B1320]">
+                Ready to streamline your accounting workflows with our advisory team?
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Book a confidential 15-minute diagnostic or explore our interactive Client Portal.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/contact')}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#0D7A63] hover:bg-[#09614E] text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Talk to an Expert
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-200 bg-white text-[#0B1320] hover:bg-slate-50 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Open Client Portal
+              </button>
+            </div>
           </div>
         </div>
       </section>

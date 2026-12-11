@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { AuthShell } from '../components/AuthShell';
 
 export default function Signup() {
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', password: '' });
@@ -17,7 +19,7 @@ export default function Signup() {
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify(formData),
       });
 
       if (!res.ok) {
@@ -35,7 +37,6 @@ export default function Signup() {
         throw new Error(errorMsg);
       }
 
-      // Success, route to login with message
       navigate('/login', { state: { message: 'Account created successfully. Please log in.' } });
     } catch (err) {
       setError(err.message);
@@ -45,180 +46,118 @@ export default function Signup() {
   };
 
   return (
-    <div className="auth-shell page-enter">
-      {/* Brand Side */}
-      <div className="auth-brand">
+    <AuthShell sideDescription="Create your client workspace for organized document collection, AI accounting automation, subscription bookkeeping, and direct CPA/CFO collaboration.">
+      <h1 className="font-serif text-3xl font-semibold text-[#0B1320]">
+        Create your Client Workspace
+      </h1>
+      <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+        Set up a role-controlled workspace for your business or personal tax and accounting workflows.
+      </p>
 
-        <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <img
-            src="/images/brand-logo-mark.webp"
-            alt="ABC CPA & Advisory"
-            style={{
-              width: '58px',
-              height: '58px',
-              borderRadius: '14px',
-              marginBottom: '16px',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
-              border: '1px solid rgba(255, 255, 255, 0.14)'
-            }}
-            width="58"
-            height="58"
-          />
-          <h2 style={{ fontFamily: "var(--font-display, 'Playfair Display', serif)", fontSize: '24px', fontWeight: 600, color: '#FFFFFF', margin: 0 }}>
-            ABC CPA &amp; Advisory
-          </h2>
-          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#60A5FA', marginTop: '6px' }}>
-            Tax Advisory &amp; Accounting Services
-          </div>
+      {error && (
+        <div className="mt-5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+          {error}
         </div>
+      )}
 
-        <div className="brand-divider"></div>
-
-        <p>
-          Create your client account to upload bank statements, review corporate ledgers, and collaborate directly with our CPAs.
-        </p>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'rgba(255,255,255,0.72)' }}>
-            <span className="material-symbols-outlined" style={{ fontSize: '16px', color: '#10B981' }}>lock</span>
-            256-Bit SSL Encrypted Vault
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'rgba(255,255,255,0.72)' }}>
-            <span className="material-symbols-outlined" style={{ fontSize: '16px', color: '#10B981' }}>verified</span>
-            AICPA Member Firm Standards
-          </div>
-        </div>
-      </div>
-
-      {/* Form Side */}
-      <div className="auth-form-side">
-        <div className="auth-box">
-          <Link
-            to="/"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              marginBottom: '1.5rem',
-              fontSize: '13px',
-              fontWeight: 600,
-              color: '#1D4ED8',
-              textDecoration: 'none'
-            }}
+      <form onSubmit={handleSignup} autoComplete="off" className="mt-7 space-y-4">
+        <div>
+          <label
+            htmlFor="name"
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5"
           >
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>arrow_back</span>
-            Back to Home
-          </Link>
+            Full Name *
+          </label>
+          <input
+            id="name"
+            type="text"
+            value={formData.name}
+            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            placeholder="Vikram Rao"
+            required
+            className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm bg-white text-[#0B1320] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A63]"
+          />
+        </div>
 
-          <h1>Create Account</h1>
-          <p className="auth-subtitle">It only takes a minute to set up your portal</p>
+        <div>
+          <label
+            htmlFor="email"
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5"
+          >
+            Business Email *
+          </label>
+          <input
+            id="email"
+            type="email"
+            value={formData.email}
+            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            placeholder="name@company.com"
+            required
+            className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm bg-white text-[#0B1320] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A63]"
+          />
+        </div>
 
-          {error && (
-            <div style={{ color: 'var(--error, #DC2626)', marginBottom: '1rem', fontSize: '14px', background: 'rgba(220, 38, 38, 0.08)', padding: '10px 14px', borderRadius: '8px' }}>
-              {error}
-            </div>
-          )}
+        <div>
+          <label
+            htmlFor="phone"
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5"
+          >
+            Phone Number <span className="font-normal text-slate-400 lowercase">(optional)</span>
+          </label>
+          <input
+            id="phone"
+            type="tel"
+            value={formData.phone}
+            onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            placeholder="+1 (469) 555-0192"
+            className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm bg-white text-[#0B1320] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A63]"
+          />
+        </div>
 
-          <form onSubmit={handleSignup} autoComplete="off">
-            <div className="form-group" style={{ marginBottom: '16px' }}>
-              <label className="form-label" htmlFor="name" style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>
-                Full Name *
-              </label>
-              <input
-                id="name"
-                type="text"
-                className="artha-form-input"
-                placeholder="Jane Smith"
-                required
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              />
-            </div>
-
-            <div className="form-group" style={{ marginBottom: '16px' }}>
-              <label className="form-label" htmlFor="email" style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>
-                Email Address *
-              </label>
-              <input
-                id="email"
-                type="email"
-                className="artha-form-input"
-                placeholder="you@example.com"
-                required
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              />
-            </div>
-
-            <div className="form-group" style={{ marginBottom: '16px' }}>
-              <label className="form-label" htmlFor="phone" style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>
-                Phone Number <span style={{ color: '#8C9BA5', fontWeight: 400 }}>(optional)</span>
-              </label>
-              <input
-                id="phone"
-                type="tel"
-                className="artha-form-input"
-                placeholder="Phone Number"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              />
-            </div>
-
-            <div className="form-group" style={{ marginBottom: '22px' }}>
-              <label className="form-label" htmlFor="password" style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#0A2540', marginBottom: '6px' }}>
-                Password *
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="artha-form-input"
-                  style={{ paddingRight: '60px', marginBottom: 0 }}
-                  placeholder="Create a strong password"
-                  required
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  style={{
-                    position: 'absolute',
-                    right: '12px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: '#425466',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {showPassword ? 'Hide' : 'Show'}
-                </button>
-              </div>
-            </div>
-
+        <div>
+          <label
+            htmlFor="password"
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5"
+          >
+            Password *
+          </label>
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              value={formData.password}
+              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+              placeholder="Create a strong password"
+              required
+              className="w-full pl-3.5 pr-10 py-2.5 rounded-lg border border-slate-200 text-sm bg-white text-[#0B1320] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A63]"
+            />
             <button
-              type="submit"
-              className="artha-pill-btn artha-pill-primary"
-              style={{ width: '100%', padding: '12px 20px', fontSize: '14.5px' }}
-              disabled={loading}
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
             >
-              {loading ? 'Creating Account...' : 'Create Client Account'}
-              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>arrow_forward</span>
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
-          </form>
-
-          <div className="auth-links">
-            Already have an account?{' '}
-            <Link to="/login" style={{ color: '#1D4ED8', fontWeight: 600, textDecoration: 'underline' }}>
-              Sign In
-            </Link>
           </div>
         </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#0D7A63] hover:bg-[#09614E] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer"
+        >
+          {loading ? 'Creating Workspace...' : 'Create Client Workspace'}
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </form>
+
+      <div className="mt-6 pt-6 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+        <span>Already have a workspace?</span>
+        <Link to="/login" className="font-semibold text-[#0D7A63] hover:text-[#09614E]">
+          Sign in
+        </Link>
       </div>
-    </div>
+    </AuthShell>
   );
 }

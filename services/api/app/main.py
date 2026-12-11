@@ -2,7 +2,7 @@ import os
 import sys
 import logging
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -163,7 +163,23 @@ def health():
 
 
 @app.post("/logout", tags=["auth"])
-def logout():
+def logout(request: Request):
+    auth_header = request.headers.get("authorization", "") if request else ""
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header.split(" ", 1)[1].strip()
+        try:
+            from jose import jwt
+            from app.db import SessionLocal
+            from app.auth.security import SECRET_KEY, ALGORITHM, revoke_token_jti
+            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+            db = SessionLocal()
+            try:
+                revoke_token_jti(db, payload.get("jti"), payload.get("exp"))
+                db.commit()
+            finally:
+                db.close()
+        except Exception:
+            pass
     return {"message": "Logged out"}
 
 

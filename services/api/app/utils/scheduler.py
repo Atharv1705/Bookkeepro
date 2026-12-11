@@ -5,6 +5,7 @@ Checks for deadlines that are 7 days or 1 day away and sends reminder emails
 to both the user and all admins/super-admins.
 """
 
+import html
 import logging
 from datetime import date, timedelta
 
@@ -20,7 +21,7 @@ def _run_deadline_reminders():
     """Check all upcoming deadlines and dispatch reminder emails."""
     # Import inside to avoid circular imports at module load
     from app.db import SessionLocal
-    from app.models import FilingDeadline, User, UserRole
+    from app.models import FilingDeadline, PersonalDocument, BusinessDocument, User, UserRole
     from app.utils.emailer import send_email
     import asyncio
 
@@ -32,11 +33,10 @@ def _run_deadline_reminders():
             (1, "notified_1d", "1 day"),
         ]
 
-        # Fetch all admins/super-admins to CC on reminders
-        admins = db.query(User).filter(
+        # Fallback admin list when a client has no assigned admin
+        all_admins = db.query(User).filter(
             User.role.in_([UserRole.admin, UserRole.super_admin])
         ).all()
-        admin_emails = [a.email for a in admins]
 
         async def _dispatch_reminders():
             for days_out, flag_col, label in thresholds:
@@ -55,11 +55,34 @@ def _run_deadline_reminders():
                     if not user:
                         continue
 
-                    doc_label = dl.doc_type.capitalize()
+                    model_cls = PersonalDocument if dl.doc_type == "personal" else BusinessDocument
+                    has_filed = db.query(model_cls.id).filter(
+                        model_cls.user_id == user.id,
+                        model_cls.deleted_at == None,
+                        model_cls.review_status == "filed",
+                    ).first()
+                    has_open = db.query(model_cls.id).filter(
+                        model_cls.user_id == user.id,
+                        model_cls.deleted_at == None,
+                        model_cls.review_status != "filed",
+                    ).first()
+                    if has_filed and not has_open:
+                        db.delete(dl)
+                        db.commit()
+                        logger.info(
+                            "Closed filed %s deadline for user %s without reminder.",
+                            dl.doc_type, dl.user_id,
+                        )
+                        continue
+
+                    doc_label = html.escape(dl.doc_type.capitalize())
+                    safe_name = html.escape(user.name or "Sir/Ma'am")
+                    safe_display = html.escape(user.name or user.email or "")
+                    safe_email = html.escape(user.email or "")
 
                     # Email to user
                     user_body = f"""
-                    <p>Dear {user.name or "Sir/Ma'am"},</p>
+                    <p>Dear {safe_name},</p>
                     <p>This is a reminder that your <strong>{doc_label} document filing deadline</strong>
                     is in <strong>{label}</strong> ({dl.deadline_date.strftime('%B %d, %Y')}).</p>
                     <p>Please ensure all outstanding actions are completed before the deadline.</p>
@@ -67,23 +90,29 @@ def _run_deadline_reminders():
                     """
                     await send_email(
                         to=user.email,
-                        subject=f"Reminder: {doc_label} Filing Deadline in {label}",
+                        subject=f"Reminder: {dl.doc_type.capitalize()} Filing Deadline in {label}",
                         body=user_body,
                     )
 
-                    # Email to all admins
+                    # Scope admin reminder to assigned admin when present
+                    recipient_admins = all_admins
+                    if user.assigned_admin_id:
+                        assigned = next((a for a in all_admins if a.id == user.assigned_admin_id), None)
+                        if assigned:
+                            recipient_admins = [assigned]
+
                     admin_body = f"""
                     <p>Admin Notice:</p>
                     <p>The <strong>{doc_label} filing deadline</strong> for client
-                    <strong>{user.name or user.email}</strong> ({user.email}) is in
+                    <strong>{safe_display}</strong> ({safe_email}) is in
                     <strong>{label}</strong> ({dl.deadline_date.strftime('%B %d, %Y')}).</p>
                     <p>Please review the client's status and take any necessary action.</p>
                     <p><strong>Admin System</strong></p>
                     """
-                    for admin_email in admin_emails:
+                    for admin_user in recipient_admins:
                         await send_email(
-                            to=admin_email,
-                            subject=f"Admin Reminder: {user.email} — {doc_label} Deadline in {label}",
+                            to=admin_user.email,
+                            subject=f"Admin Reminder: {user.email} — {dl.doc_type.capitalize()} Deadline in {label}",
                             body=admin_body,
                         )
 

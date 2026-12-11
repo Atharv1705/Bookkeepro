@@ -232,6 +232,7 @@ def get_admin_user_context(
     user = db.query(User).filter(or_(User.name.ilike(q), User.email.ilike(q))).first()
     if not user:
         return {"found": False, "message": f"No user found matching '{query}'."}
+    assert_admin_can_access(current_user, user)
 
     personal = db.query(PersonalDocument).filter(
         PersonalDocument.user_id == user.id, PersonalDocument.deleted_at == None
@@ -470,7 +471,10 @@ def ask_chatbot(
     # DB Persistence setup
     session_id = req.session_id or str(uuid.uuid4())
     chat_session = db.query(ChatSession).filter(ChatSession.session_id == session_id).first()
-    
+
+    if chat_session and chat_session.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Chat session does not belong to current user")
+
     if not chat_session:
         chat_session = ChatSession(session_id=session_id, user_id=current_user.id)
         db.add(chat_session)
